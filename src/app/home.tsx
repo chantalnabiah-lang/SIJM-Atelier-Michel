@@ -32,6 +32,8 @@ import {
 } from "@/modules/model";
 import { money, Params, dimension, catalog } from "@/modules/pricing";
 import { SimulatedProDevis } from "@/modules/prodevis";
+import { drawing } from "@/modules/illustration";
+import Image from "next/image";
 import Wizard from "./wizard";
 import { Admin, Analytics } from "./reports";
 export type Desk = Omit<State, "jobs"> & { user: string; params: Params };
@@ -464,6 +466,16 @@ export default function Home() {
                         <small>
                           {p.vendor} · {p.ref}
                         </small>
+                        <Image
+                          unoptimized
+                          width={144}
+                          height={110}
+                          alt={p.name}
+                          src={
+                            "data:image/svg+xml;charset=utf-8," +
+                            encodeURIComponent(drawing(p.name))
+                          }
+                        />
                         <b>{p.name}</b>
                         {p.w} × {p.h} mm · Uw {p.uw.toLocaleString("fr-FR")}
                         <h2>{money(p.price)} HT</h2>
@@ -832,6 +844,12 @@ function Drawer({
                 target="_blank"
               >
                 Voir le devis PDF
+              </a>
+              <a
+                download={numberOf(q) + ".pdf"}
+                href={"/api/pdf?id=" + f.id + "&v=" + q.version}
+              >
+                Télécharger le PDF
               </a>
               <button onClick={() => download(q, "json")}>JSON</button>
               <button onClick={() => download(q, "csv")}>CSV</button>

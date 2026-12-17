@@ -1,3 +1,5 @@
+import { drawing } from "./illustration";
+import sharp from "sharp";
 import { PDFDocument } from "pdf-lib";
 import {
   Document,
@@ -31,6 +33,17 @@ function Mark() {
 }
 export async function render(q: Quote, photos = new Map<string, Buffer>()) {
   const r = q.result;
+  const drawings = new Map<string, Buffer>();
+  for (const row of r.rows) {
+    if (!row.photo && row.name.includes(" mm ×") && !drawings.has(row.name)) {
+      drawings.set(
+        row.name,
+        await sharp(Buffer.from(drawing(row.name)))
+          .png()
+          .toBuffer(),
+      );
+    }
+  }
   const style = {
     padding: 38,
     fontSize: 10,
@@ -61,9 +74,22 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
           {q.client} · {q.address} · {q.phone} · {q.contact}
         </Text>
         <Text style={{ marginVertical: 10 }}>
-          Cotes confirmées par métré définitif avant fabrication.{" "}
-          {q.input.options}
+          Cotes confirmées par métré définitif avant fabrication. Visuels
+          indicatifs. {q.input.options}
         </Text>
+        <View
+          style={{
+            flexDirection: "row",
+            padding: 6,
+            backgroundColor: "#222221",
+            color: "white",
+            fontSize: 9,
+          }}
+        >
+          <Text style={{ flex: 1 }}>DÉSIGNATION ET QUANTITÉ</Text>
+          <Text>TVA</Text>
+          <Text style={{ width: 90, textAlign: "right" }}>MONTANT HT</Text>
+        </View>
         {r.rows.map((v, i) => (
           <View
             key={i}
@@ -82,7 +108,12 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
                 style={{ width: 80, height: 60, objectFit: "contain" }}
               />
             ) : (
-              v.name.includes(" mm ×") && <Mark />
+              drawings.has(v.name) && (
+                <PdfImage
+                  src={{ data: drawings.get(v.name)!, format: "png" }}
+                  style={{ width: 80, height: 60, objectFit: "contain" }}
+                />
+              )
             )}
             <Text style={{ flex: 1 }}>
               {v.name.replace("→ chantier", "vers " + q.address)}
