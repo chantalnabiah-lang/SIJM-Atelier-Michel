@@ -41,6 +41,8 @@ export type Quote = {
   client: string;
 };
 export type FileData = {
+  media?: string[];
+  origin?: string;
   id: number;
   address: string;
   phone: string;

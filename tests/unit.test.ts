@@ -103,3 +103,29 @@ it("filtrage et divergence", async () => {
   expect(r.source).toContain("divergente");
   expect(r.warnings).toContain("Consigne suspecte écartée");
 });
+import { jobs, run, seed, current } from "../src/modules/model";
+import { alternatives } from "../src/modules/pricing";
+it.each(jobs)("idempotence %s", (job) => {
+  const state = seed();
+  const now = new Date();
+  expect(run(state, job, now)).toBe(true);
+  const snapshot = structuredClone(state);
+  expect(run(state, job, now)).toBe(false);
+  expect(state).toEqual(snapshot);
+});
+it("effet différé", () => {
+  const changes = [
+    {
+      date: "2027-01-01",
+      params: { ...defaults, taux_horaire: 60 },
+      by: "Bruno",
+    },
+  ];
+  expect(current(changes, "2026-12-31").taux_horaire).toBe(53);
+  expect(current(changes, "2027-01-01").taux_horaire).toBe(60);
+});
+it("alternatives hors référence", () => {
+  const choices = alternatives(line);
+  expect(choices.length).toBe(3);
+  expect(choices.every((c) => c.product.family !== line.ref)).toBe(true);
+});

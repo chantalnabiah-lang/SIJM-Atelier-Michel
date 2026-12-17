@@ -84,7 +84,8 @@ export async function POST(req: NextRequest) {
         address: short.parse(b.address),
         phone: short.parse(b.phone),
         date: z.iso.date().parse(b.date),
-        owner: admin ? "Anaïs" : user,
+        owner: admin ? z.enum(["Anaïs", "Nicolas"]).parse(b.owner) : user,
+        origin: short.parse(b.origin),
         status: "Brouillon",
         log: [],
         quotes: [],
@@ -175,6 +176,27 @@ export async function POST(req: NextRequest) {
             "Envoi simulé v" +
             q.version +
             (result.pending ? " · prix indicatif validé" : "");
+          break;
+        }
+        case "confirmDraft": {
+          if (
+            !f.draft ||
+            f.supplier !== "Prix à confirmer" ||
+            last?.result.pending
+          )
+            return fail("Aucune demande");
+          const input = form.parse({
+            ...f.draft,
+            lines: f.draft.lines.map((l, i) => ({
+              ...l,
+              confirmed: b.prices[i] ?? l.confirmed,
+            })),
+          });
+          if (price(input, current(state.history)).pending)
+            return fail("Prix manquant");
+          f.draft = input;
+          f.supplier = "Confirmé";
+          event = "Prix confirmés sur brouillon";
           break;
         }
         case "confirm": {

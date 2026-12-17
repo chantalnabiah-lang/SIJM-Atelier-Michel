@@ -1,4 +1,5 @@
 "use client";
+import { defaults } from "@/modules/pricing";
 import { useState, useEffect } from "react";
 import {
   PanelsTopLeft,
@@ -516,6 +517,24 @@ export default function Home() {
                       />
                     </label>
                   ))}
+                  <label>
+                    Origine
+                    <select name="origin">
+                      <option>Recommandation</option>
+                      <option>Site internet</option>
+                      <option>Salon</option>
+                      <option>Téléphone</option>
+                    </select>
+                  </label>
+                  {admin && (
+                    <label>
+                      Commercial
+                      <select name="owner">
+                        <option>Anaïs</option>
+                        <option>Nicolas</option>
+                      </select>
+                    </label>
+                  )}
                   <B disabled={busy}>Créer et planifier la visite</B>
                 </form>
               )}
@@ -583,7 +602,14 @@ function Drawer({
 }) {
   const last = f.quotes.at(-1),
     can = allowed(f, user),
-    pending = f.supplier === "Prix à confirmer" && last?.result.pending;
+    pending = f.supplier === "Prix à confirmer" && last?.result.pending,
+    request =
+      f.supplier === "Prix à confirmer"
+        ? pending
+          ? last?.input
+          : f.draft
+        : undefined;
+  const [prices, record] = useState<Record<number, number>>({});
   const [call, show] = useState(false);
   return (
     <div className="backdrop" onClick={close}>
@@ -603,6 +629,7 @@ function Drawer({
         </div>
         <div className="panel">
           <h2>Contact</h2>
+          <small>{f.origin}</small>
           <a href={"tel:" + f.phone}>{f.phone}</a>
           <a href={"mailto:" + f.contact}>{f.contact}</a>
           <a
@@ -674,14 +701,14 @@ function Drawer({
                 <B>Enregistrer</B>
               </form>
             )}
-            {pending && last && (
+            {request && (
               <form
                 className="panel stack"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const fd = new FormData(e.currentTarget);
-                  act("confirm", {
-                    prices: last.input.lines.map(
+                  act(pending ? "confirm" : "confirmDraft", {
+                    prices: request.lines.map(
                       (_, i) =>
                         Math.round(Number(fd.get("p" + i)) * 100) || null,
                     ),
@@ -689,17 +716,39 @@ function Drawer({
                 }}
               >
                 <h2>Prix fournisseur</h2>
-                {last.input.lines.map((l, i) => {
-                  const d = dimension(l, last.params);
+                {request.lines.map((l, i) => {
+                  const d = dimension(l, last?.params ?? defaults);
                   return d.custom ? (
                     <label key={i}>
                       {d.product.vendor} · {l.ref} · {money(d.unit)} HT
+                      <a
+                        href={
+                          "mailto:contact@" +
+                          d.product.vendor
+                            .toLowerCase()
+                            .replace(/[^a-z]/g, "") +
+                          ".example.invalid"
+                        }
+                      >
+                        Relancer
+                      </a>
+                      {prices[i] > 0 && (
+                        <span className={prices[i] > d.unit ? "warn" : "ok"}>
+                          Écart {money(prices[i] - d.unit)}
+                        </span>
+                      )}
                       <input
                         type="number"
                         step=".01"
                         min=".01"
                         name={"p" + i}
                         required
+                        onChange={(e) =>
+                          record({
+                            ...prices,
+                            [i]: Math.round(+e.target.value * 100),
+                          })
+                        }
                         placeholder="Prix confirmé HT"
                       />
                     </label>

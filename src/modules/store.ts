@@ -25,7 +25,15 @@ export function sign(value: string) {
 }
 export async function authenticate(agent: string, password: string) {
   const db = cloud();
-  if (!db) return equal(password, process.env.DEMO_PASSWORD);
+  if (!db)
+    return equal(
+      password,
+      agent === "Anaïs"
+        ? process.env.DEMO_ANAIS
+        : agent === "Nicolas"
+          ? process.env.DEMO_NICOLAS
+          : process.env.DEMO_BRUNO,
+    );
   const email = agent === "Anaïs" ? "anais" : agent.toLowerCase();
   const { data } = await db.auth.signInWithPassword({
     email: email + "@michel.example.com",

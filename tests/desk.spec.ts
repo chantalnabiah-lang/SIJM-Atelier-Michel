@@ -1,7 +1,7 @@
 import { expect, test, Page, APIRequestContext } from "@playwright/test";
 async function login(page: Page) {
   await page.goto("/");
-  await page.locator("input").fill(process.env.DEMO_PASSWORD!);
+  await page.locator("input").fill(process.env.DEMO_ANAIS!);
   await page.getByText("Se connecter").click();
   await expect(page.getByText("Bonjour, Anaïs")).toBeVisible();
 }
@@ -40,7 +40,15 @@ for (const width of [1440, 375])
 test("accès et délégation", async ({ request: r }) => {
   expect((await post(r, "read")).status()).toBe(401);
   const login = (user: string) =>
-    post(r, "login", { user, password: process.env.DEMO_PASSWORD });
+    post(r, "login", {
+      user,
+      password:
+        user === "Anaïs"
+          ? process.env.DEMO_ANAIS
+          : user === "Bruno"
+            ? process.env.DEMO_BRUNO
+            : process.env.DEMO_NICOLAS,
+    });
   await login("Anaïs");
   const call = () => post(r, "call", { id: 2, text: "Rappel" });
   expect((await call()).status()).toBe(403);
@@ -70,7 +78,7 @@ test("cron protégé et idempotent", async ({ request: r }) => {
 test("prix indicatif, confirmation, v2", async ({ request: r }) => {
   await post(r, "login", {
     user: "Anaïs",
-    password: process.env.DEMO_PASSWORD,
+    password: process.env.DEMO_ANAIS,
   });
   const file = async () =>
     (await (await post(r, "read")).json()).files.find(
@@ -109,4 +117,65 @@ test("prix indicatif, confirmation, v2", async ({ request: r }) => {
   expect((await send(1, false, (await file()).draft)).status()).toBe(200);
   expect((await file()).quotes[0]).toEqual(first);
   expect((await file()).quotes[1].version).toBe(2);
+});
+test("fichier privé, session et suppression", async ({ request: r }) => {
+  const url = "/api/media?id=1";
+  expect((await r.get(url)).status()).toBe(401);
+  expect(
+    (
+      await post(r, "login", {
+        user: "Bruno",
+        password: process.env.DEMO_ANAIS,
+      })
+    ).status(),
+  ).toBe(401);
+  await post(r, "login", { user: "Anaïs", password: process.env.DEMO_ANAIS });
+  const data = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const response = await r.post(url + "&type=photo", {
+    headers: { "x-michel": "1", "content-type": "image/png" },
+    data,
+  });
+  expect(response.status()).toBe(200);
+  const path = url + "&key=" + (await response.json())[0];
+  expect(await (await r.get(path)).body()).toEqual(data);
+  expect(
+    (await r.delete(path, { headers: { "x-michel": "1" } })).status(),
+  ).toBe(200);
+  expect((await r.get(path)).status()).toBe(404);
+});
+test("TVA réduite et preuve de prévisualisation", async ({ request: r }) => {
+  await post(r, "login", { user: "Anaïs", password: process.env.DEMO_ANAIS });
+  const { initial } = await import("../src/modules/model");
+  const { price } = await import("../src/modules/pricing");
+  const input = {
+    ...initial,
+    lines: [{ ref: "KL-FEN-ALU-01", w: 1200, h: 1150, qty: 1 }],
+    old: true,
+    tax: 5.5,
+  };
+  const data = {
+    id: 3,
+    at: Date.now(),
+    input,
+    version: 0,
+    total: price(input).total,
+    accept: true,
+  };
+  const preview = await r.post("/api/pdf", {
+    headers: { "x-michel": "1" },
+    data,
+  });
+  expect(preview.status()).toBe(200);
+  const proof = preview.headers()["x-approval"];
+  expect((await post(r, "send", { ...data, proof })).status()).toBe(400);
+  expect((await post(r, "send", { ...data, attest: true })).status()).toBe(400);
+  expect(
+    (await post(r, "send", { ...data, proof, attest: true })).status(),
+  ).toBe(200);
+  expect(
+    (await post(r, "send", { ...data, proof, attest: true })).status(),
+  ).toBe(409);
 });

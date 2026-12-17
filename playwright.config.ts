@@ -1,7 +1,13 @@
 import { defineConfig } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-for (const k of ["DEMO_PASSWORD", "SESSION_SECRET", "CRON_SECRET"])
+for (const k of [
+  "DEMO_ANAIS",
+  "DEMO_NICOLAS",
+  "DEMO_BRUNO",
+  "SESSION_SECRET",
+  "CRON_SECRET",
+])
   process.env[k] = process.env["TEST_" + k] ??= randomBytes(32).toString("hex");
 export default defineConfig({
   workers: 1,

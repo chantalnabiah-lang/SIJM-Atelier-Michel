@@ -346,3 +346,44 @@ export function price(input: Form, p = defaults) {
     maj,
   };
 }
+export function alternatives(l: Line, p = defaults) {
+  const product = get(l.ref);
+  const family = (name: string) => name.split(" ")[0];
+  return catalog
+    .filter(
+      (c) =>
+        c.family !== product.family &&
+        family(c.name) === family(product.name) &&
+        c.ref === c.family,
+    )
+    .map((c) =>
+      dimension(
+        { ...l, ref: c.ref, confirmed: undefined, estimate: undefined },
+        p,
+      ),
+    )
+    .sort(
+      (a, b) =>
+        Number(a.custom) - Number(b.custom) ||
+        Number(a.product.vendor === "Millet") -
+          Number(b.product.vendor === "Millet") ||
+        a.unit - b.unit,
+    )
+    .slice(0, 3);
+}
+export function suggestion(ref: string, old: boolean, pro: boolean) {
+  const item = get(ref);
+  if (pro || !old || ref.includes("AGENC"))
+    return { rate: 20, rule: "TVA-NEUF-AGENC-06" };
+  if (item.uw > 1.3) return { rate: 10, rule: "TVA-RENO-STD-05" };
+  return {
+    rate: 5.5,
+    rule: item.name.startsWith("Baie")
+      ? "RGE-BAIE-02"
+      : item.name.startsWith("Porte")
+        ? "RGE-PORTE-03"
+        : item.name.startsWith("Volet")
+          ? "RGE-VOLET-04"
+          : "RGE-FEN-01",
+  };
+}

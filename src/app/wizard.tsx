@@ -1,4 +1,6 @@
 "use client";
+import { alternatives, suggestion } from "@/modules/pricing";
+import { Media } from "./media";
 import { useState } from "react";
 import { Button as B } from "@/components/ui/button";
 import { ArrowRight, ArrowLeft, Plus, X } from "lucide-react";
@@ -150,6 +152,7 @@ export default function Wizard({
                 en mm. Les commentaires restent à contrôler. Les pièces
                 multimédias ne sont pas analysées dans cette version.
               </small>
+              <Media f={f} />
               <details>
                 <summary>Références disponibles</summary>
                 {catalog.map((p) => (
@@ -261,6 +264,7 @@ export default function Wizard({
                         <input
                           type="number"
                           step=".01"
+                          readOnly={!!l.confirmed}
                           value={(l.confirmed ?? l.estimate ?? d.unit) / 100}
                           onChange={(e) =>
                             patch(i, {
@@ -297,13 +301,68 @@ export default function Wizard({
                         </select>
                       </label>
                     </div>
-                    <small>
-                      {(l.tax ?? input.tax) === 5.5
-                        ? "RGE-FEN-01 · contrôler performance et ancienneté"
-                        : (l.tax ?? input.tax) === 10
-                          ? "TVA-RENO-STD-05 · rénovation"
-                          : "TVA-NEUF-AGENC-06 · taux normal"}
-                    </small>
+                    <div className="notice bg-gray-50">
+                      {(() => {
+                        const t = suggestion(l.ref, !!input.old, !!input.pro);
+                        return (
+                          <button onClick={() => patch(i, { tax: t.rate })}>
+                            Appliquer {t.rate.toLocaleString("fr-FR")} % ·{" "}
+                            {t.rule}
+                          </button>
+                        );
+                      })()}
+                      <small>
+                        À vérifier selon le type de logement et les
+                        performances.
+                      </small>
+                    </div>
+                    {alternatives(l, params).length > 0 && (
+                      <details>
+                        <summary>Comparer les alternatives</summary>
+                        {alternatives(l, params).map((v) => {
+                          const lost =
+                            (l.tax ?? input.tax) === 5.5 && v.product.uw > 1.3;
+                          return (
+                            <button
+                              className="entry"
+                              key={v.product.ref}
+                              onClick={() =>
+                                patch(i, {
+                                  ref: v.product.ref,
+                                  confirmed: undefined,
+                                  estimate: undefined,
+                                  pose: undefined,
+                                  tax: lost ? 10 : l.tax,
+                                })
+                              }
+                            >
+                              <span>
+                                {v.product.name} · {v.product.vendor} ·{" "}
+                                {v.product.vendor === "Millet"
+                                  ? "hors accord"
+                                  : "préféré"}
+                                <small>
+                                  {money(v.unit)} HT ·{" "}
+                                  {v.custom
+                                    ? "Sur-mesure"
+                                    : v.trim
+                                      ? "Habillage " + money(v.trim)
+                                      : "Standard"}{" "}
+                                  · Uw {v.product.uw.toLocaleString("fr-FR")} ·
+                                  Sw {v.product.sw.toLocaleString("fr-FR")}
+                                </small>
+                                {lost && (
+                                  <span className="error">
+                                    Perte du taux réduit à 5,5 % · passage à 10
+                                    %
+                                  </span>
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </details>
+                    )}
                   </div>
                 );
               })}
