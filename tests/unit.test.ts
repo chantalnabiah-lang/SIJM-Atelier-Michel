@@ -79,3 +79,5 @@ it("ventilation", () =>
   ).toBe(20333));
 it("jamais de taille supérieure", () =>
   expect(dimension({ ...line, w: 1199 }).custom).toBe(true));
+import {SimulatedProDevis} from '../src/modules/prodevis'
+it('exports figés',()=>{const p=new SimulatedProDevis();expect(p.exportQuote(f,'csv',d)).toContain(line.ref);expect(JSON.parse(p.exportQuote(f,'json',d)).total).toBe(d.total)})
