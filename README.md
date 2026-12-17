@@ -1,2 +1,61 @@
-# SIJM
-Création d'agent devis
+# SIJM · Copilote commercial des Ateliers Michel
+
+Création d’un agent de devis pour la menuiserie RGE du Lion-d’Angers. L’équipe cherche à réduire les 75 minutes de préparation annoncées, notamment la recherche catalogue et l’estimation de la pose. Aucune réduction de durée n’a été démontrée. Données et justificatifs fictifs, usage pédagogique uniquement.
+
+## Démarrage local
+
+Utiliser Node.js 24 et npm. Sur un nouveau clone de la branche `test/recette-finale`, lancer à la racine
+
+```bash
+npm ci
+npm run demo
+npm run build
+npm start
+```
+
+La commande demo crée une seule fois un fichier privé `.env.local` et refuse de le remplacer. Si le fichier existe, sauter cette commande. Dans le navigateur local, ouvrir le port 3000. Sélectionner Anaïs (DEMO_ANAIS), Nicolas (DEMO_NICOLAS) ou Bruno (DEMO_BRUNO). Lire uniquement le mot de passe correspondant dans ce fichier avec un éditeur privé. Ne jamais partager le fichier. Utiliser uniquement des données fictives. Pour travailler avec rechargement à chaud, lancer `npm run dev` à la place du build et du démarrage.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI[Next.js App Router et React] --> API[Routes serveur]
+  API --> Auth[Session signée et Auth Supabase ou locale]
+  API --> DB[(SQLite local ou Supabase UE)]
+  API --> Stock[Pièces privées]
+  API --> IA[Filtrage et Zod puis démo ou Gemini]
+  API --> Calcul[Chiffrage TypeScript]
+  Calcul --> Pro[Catalogue ProDevis simulé]
+  API --> PDF[React PDF]
+  Cron[Vercel Cron] --> Jobs[Jobs authentifiés]
+  Jobs --> DB
+```
+
+Le parcours mène du relevé à la simulation d’envoi après validation humaine. Les dossiers, appels, versions, PDF, exports, relances et statistiques partagent un espace fictif. Le site et les services tiers ne sont pas provisionnés par le dépôt.
+
+## Contrôles
+
+```bash
+node check-secrets.mjs
+npm run lint
+npm run typecheck
+npm test
+npm run dbtest
+npm run build
+npx playwright install chromium
+npm run e2e
+```
+
+La suite Chromium utilise le port 3222 et une base temporaire. Sur Linux, Chromium système est utilisé s’il existe. La CI installe ses dépendances. Les résultats et les cas non exercés figurent dans [la recette](docs/recette-fonctionnelle.md).
+
+## Dossier de livraison
+
+- [Guide de démonstration](docs/guide-demonstration.md)
+- [Architecture et services](docs/architecture.md)
+- [Répartition et 40 tickets](docs/repartition-taches.md)
+- [Calculs et écarts](docs/regles-metier.md)
+- [Confidentialité et IA](docs/securite-rgpd.md)
+- [Déploiement](docs/deploiement.md)
+- [Limites et hypothèses](docs/limites-et-hypotheses.md)
+
+Travail réalisé avec OpenAI Codex sous le compte Git autorisé. Le [prototype d’Ines](https://github.com/ineslmdi-dotcom/ateliers-michel) a servi de référence initiale. Les formules du document « Prompt Codex — Copilote commercial des Ateliers Michel » reçu ensuite priment. Les jetons et coûts Gemini ne sont pas mesurés en démo. Les tarifs illustratifs, justificatifs et textes contractuels doivent être revus avant tout usage réel.
