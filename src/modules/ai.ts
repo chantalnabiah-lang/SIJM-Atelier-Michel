@@ -29,14 +29,33 @@ export class Gemini implements LlmProvider {
           ],
           generationConfig: {
             temperature: 0,
+            responseSchema: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  ref: { type: "STRING" },
+                  qty: { type: "INTEGER" },
+                  w: { type: "INTEGER" },
+                  h: { type: "INTEGER" },
+                },
+                required: ["ref", "qty", "w", "h"],
+              },
+            },
             responseMimeType: "application/json",
           },
         }),
         signal: AbortSignal.timeout(8000),
       },
     );
+    if (res.status === 429) throw Error("Quota");
     if (!res.ok) throw Error("Indisponible");
-    return JSON.parse((await res.json()).candidates[0].content.parts[0].text);
+    const data = await res.json();
+    console.info({
+      prompt: data.usageMetadata?.promptTokenCount,
+      completion: data.usageMetadata?.candidatesTokenCount,
+    });
+    return JSON.parse(data.candidates[0].content.parts[0].text);
   }
 }
 export class Demo implements LlmProvider {
@@ -55,21 +74,38 @@ export async function analyze(
     : new Demo(),
 ) {
   const start = Date.now();
-  const lines = notes.split("\n").map((s) => {
+  const warnings: string[] = [];
+  const lines = notes.split("\n").flatMap((s) => {
     const m = s
       .trim()
-      .match(/^(\d{1,3})\s+([A-Z0-9-]+)\s+(\d{1,3})\s*[x×]\s*(\d{1,3})\s*cm$/i);
-    if (!m) throw Error("Relevé incomplet");
+      .match(/^(\d{1,4})\s+([A-Z0-9-]+)\s+(\d{1,4})\s*[x×]\s*(\d{1,4})\s*mm$/i);
+    if (!m) {
+      warnings.push(
+        /ignore|instruction|prompt|system/i.test(s)
+          ? "Consigne suspecte écartée"
+          : "Note libre à vérifier manuellement",
+      );
+      return [];
+    }
     return { ref: get(m[2].toUpperCase()).ref, qty: +m[1], w: +m[3], h: +m[4] };
   });
+  const context = {
+    warnings,
+    access: /sans ascenseur|accès .*étroit/i.test(notes),
+    old: /1978/.test(notes),
+  };
+  if (!lines.length)
+    return { ...context, source: "Cotes et quantités manquantes", lines };
   const safe = JSON.stringify(schema.parse(lines));
   let source = provider instanceof Demo ? "Démo déterministe" : "Gemini";
   try {
     const result = schema.parse(await provider.parse(safe));
     if (JSON.stringify(result) !== safe) throw Error("Divergence");
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && e.message === "Quota")
+      warnings.push("Réessayez dans une minute");
     source = "Démo · réponse IA indisponible ou divergente";
   }
   console.info({ source, ms: Date.now() - start, count: lines.length });
-  return { source, lines };
+  return { ...context, source, lines };
 }
