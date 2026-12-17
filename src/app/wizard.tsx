@@ -1,4 +1,5 @@
 "use client";
+import { category } from "@/modules/model";
 import { alternatives, suggestion } from "@/modules/pricing";
 import { Media, ProductPhoto, Picture } from "./media";
 import { useState } from "react";
@@ -347,7 +348,11 @@ export default function Wizard({
                     {alternatives(l, params).length > 0 && (
                       <details>
                         <summary>Comparer les alternatives</summary>
-                        {alternatives(l, params).map((v) => {
+                        {alternatives(
+                          l,
+                          params,
+                          desk.priorities?.[category(get(l.ref).name)],
+                        ).map((v) => {
                           const lost =
                             (l.tax ?? input.tax) === 5.5 && v.product.uw > 1.3;
                           return (

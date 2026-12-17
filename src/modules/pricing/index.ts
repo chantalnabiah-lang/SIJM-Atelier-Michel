@@ -352,7 +352,7 @@ export function price(input: Form, p = defaults) {
     maj,
   };
 }
-export function alternatives(l: Line, p = defaults) {
+export function alternatives(l: Line, p = defaults, order?: string[]) {
   const product = get(l.ref);
   const family = (name: string) => name.split(" ")[0];
   return catalog
@@ -371,6 +371,9 @@ export function alternatives(l: Line, p = defaults) {
     .sort(
       (a, b) =>
         Number(a.custom) - Number(b.custom) ||
+        (order
+          ? order.indexOf(a.product.vendor) - order.indexOf(b.product.vendor)
+          : 0) ||
         Number(a.product.vendor === "Millet") -
           Number(b.product.vendor === "Millet") ||
         a.unit - b.unit,

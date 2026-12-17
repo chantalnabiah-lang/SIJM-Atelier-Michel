@@ -222,14 +222,11 @@ test("illustration privée conservée sur la ligne et dans le PDF envoyé", asyn
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
     "base64",
   );
-  await page
-    .getByLabel("Importer une photo du produit")
-    .first()
-    .setInputFiles({
-      name: "produit.png",
-      mimeType: "image/png",
-      buffer: image,
-    });
+  await page.getByLabel("Importer une photo du produit").first().setInputFiles({
+    name: "produit.png",
+    mimeType: "image/png",
+    buffer: image,
+  });
   await expect(page.getByText("Retirer du devis")).toHaveCount(1);
   for (let n = 0; n < 3; n++) await page.getByText("Continuer").click();
   await expect(page.getByAltText("Illustration du produit")).toHaveCount(1);
@@ -266,4 +263,27 @@ test("illustration privée conservée sur la ligne et dans le PDF envoyé", asyn
   expect(
     (await r.post("/api/pdf", { headers: { "x-michel": "1" }, data })).status(),
   ).toBe(400);
+});
+test("Absence, rendez-vous et classement des fournisseurs", async ({
+  request: r,
+}) => {
+  await post(r, "login", { user: "Anaïs", password: process.env.DEMO_ANAIS });
+  const data = { start: "2101-03-14", end: "2101-03-15" };
+  const rdv = { id: 1, date: data.start, time: "14:30", kind: "Pose" };
+  const rank = {
+    family: "Fenêtre",
+    order: ["Millet", "Deceuninck", "K-Line", "Bubendorff/Somfy"],
+  };
+  expect((await post(r, "priorities", rank)).status()).toBe(403);
+  expect((await post(r, "absence", data)).ok()).toBeTruthy();
+  expect((await post(r, "appointment", rdv)).ok()).toBeFalsy();
+  expect(
+    (await post(r, "absence", { ...data, cancel: true })).ok(),
+  ).toBeTruthy();
+  expect((await post(r, "appointment", rdv)).ok()).toBeTruthy();
+  await post(r, "login", { user: "Bruno", password: process.env.DEMO_BRUNO });
+  expect((await post(r, "priorities", rank)).ok()).toBeTruthy();
+  expect((await (await post(r, "read")).json()).priorities["Fenêtre"]).toEqual(
+    rank.order,
+  );
 });

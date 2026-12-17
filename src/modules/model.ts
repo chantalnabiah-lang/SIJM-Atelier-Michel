@@ -41,7 +41,19 @@ export type Quote = {
   version: number;
   client: string;
 };
+export type Appointment = {
+  date: string;
+  time: string;
+  kind: "Visite" | "Pose" | "Rappel";
+};
+export type Absence = { agent: string; start: string; end: string };
 export type FileData = {
+  time?: string;
+  pose?: Appointment;
+  callback?: Appointment;
+  calls?: number;
+  lastCall?: string;
+  requestedAt?: number;
   media?: string[];
   origin?: string;
   id: number;
@@ -74,6 +86,8 @@ export function current(history: Change[], date = day()) {
   );
 }
 export type State = {
+  absences?: Absence[];
+  priorities?: Record<string, string[]>;
   history: Change[];
   files: FileData[];
   jobs: string[];
@@ -199,7 +213,11 @@ export function run(state: State, job: string, now = new Date()) {
       (job === "morning-brief" && f.date === day(now)) ||
       (job === "supplier-confirmations" && f.supplier === "Prix à confirmer")
     ) {
-      if (job === "follow-ups") f.status = "Relancé";
+      if (job === "follow-ups") {
+        f.status = "Relancé";
+        if (!f.callback)
+          f.callback = { date: day(now), time: "09:00", kind: "Rappel" };
+      }
       f.log.unshift(
         day(now) +
           " · " +
@@ -234,4 +252,27 @@ export function run(state: State, job: string, now = new Date()) {
           : count + " dossier(s)"),
   );
   return true;
+}
+
+export function events(f: FileData): Appointment[] {
+  const list: Appointment[] = [
+    { date: f.date, time: f.time ?? "09:00", kind: "Visite" },
+  ];
+  if (f.pose) list.push(f.pose);
+  if (f.callback && !["Refusé", "Signé", "Expiré"].includes(f.status))
+    list.push(f.callback);
+  return list;
+}
+export function followUp(f: FileData) {
+  return (
+    !["Refusé", "Signé", "Expiré"].includes(f.status) &&
+    (f.callback
+      ? f.callback.date <= day()
+      : f.status === "Relancé" && !f.lastCall)
+  );
+}
+export const vendors = ["K-Line", "Deceuninck", "Bubendorff/Somfy", "Millet"];
+export const families = ["Fenêtre", "Porte", "Baie", "Volet", "Agencement"];
+export function category(name: string) {
+  return families.find((f) => name.startsWith(f)) ?? "Agencement";
 }

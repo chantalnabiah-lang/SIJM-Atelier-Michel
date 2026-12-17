@@ -24,6 +24,7 @@ import { Button as B } from "@/components/ui/button";
 import {
   agents,
   allowed,
+  followUp,
   day,
   FileData,
   State,
@@ -34,6 +35,7 @@ import { money, Params, dimension, catalog } from "@/modules/pricing";
 import { SimulatedProDevis } from "@/modules/prodevis";
 import { drawing } from "@/modules/illustration";
 import Image from "next/image";
+import { Agenda, Team, Suppliers } from "./planning";
 import Wizard from "./wizard";
 import { Admin, Analytics } from "./reports";
 export type Desk = Omit<State, "jobs"> & { user: string; params: Params };
@@ -103,6 +105,7 @@ export default function Home() {
     [loading, load] = useState(true),
     [error, err] = useState(""),
     [msg, notify] = useState(""),
+    [visitDate, plan] = useState(""),
     [tab, route] = useState(0),
     [selected, select] = useState(0),
     [wizard, edit] = useState(0),
@@ -117,6 +120,7 @@ export default function Home() {
     navigator.serviceWorker?.register("/sw.js");
   }, []);
   function go(i: number) {
+    plan("");
     route(i);
     select(0);
     edit(0);
@@ -187,9 +191,9 @@ export default function Home() {
     );
   const { files, user } = desk,
     admin = user === "Bruno",
-    mine = files.filter((f) => admin || f.owner === user),
+    mine = files.filter((f) => allowed(f, user)),
     today = mine.filter((f) => f.date === day()),
-    follow = mine.filter((f) => f.status === "Relancé"),
+    follow = mine.filter(followUp),
     pending = mine.filter((f) => f.supplier === "Prix à confirmer"),
     f = files.find((f) => f.id === selected),
     w = files.find((f) => f.id === wizard);
@@ -246,7 +250,7 @@ export default function Home() {
     <>
       <aside>
         <Brand />
-        {tabs.map((_, i) => (i < 6 || admin ? menu(i) : null))}
+        {tabs.map((_, i) => (i < 6 || i === 8 || admin ? menu(i) : null))}
         <div className="mt-auto row">
           <span className="avatar">{user[0]}</span>
           <div>
@@ -423,35 +427,22 @@ export default function Home() {
                 </div>
               )}
               {tab === 2 && (
-                <div className="cols">
-                  {Array.from({ length: 6 }, (_, i) => {
-                    const d = new Date();
-                    d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + i);
-                    const list = files.filter((f) => f.date === day(d));
-                    return (
-                      <section className="panel stack" key={i}>
-                        <h3>
-                          {d.toLocaleDateString("fr-FR", {
-                            weekday: "long",
-                            day: "numeric",
-                          })}
-                        </h3>
-                        {list.map((f) => (
-                          <button
-                            key={f.id}
-                            data-state="Envoyé"
-                            onClick={() => select(f.id)}
-                          >
-                            {f.name}
-                          </button>
-                        ))}
-                        {!list.length && (
-                          <button onClick={() => go(9)}>+ Visite</button>
-                        )}
-                      </section>
-                    );
-                  })}
-                </div>
+                <Agenda
+                  files={mine}
+                  select={select}
+                  create={(d) => {
+                    go(9);
+                    plan(d);
+                  }}
+                />
+              )}
+              {tab === 4 && (
+                <Suppliers
+                  desk={desk}
+                  act={act}
+                  files={visible}
+                  select={select}
+                />
               )}
               {tab === 5 && (
                 <>
@@ -486,15 +477,7 @@ export default function Home() {
               )}
               {tab === 6 && admin && <Analytics files={files} />}
               {tab === 7 && admin && <Admin desk={desk} act={act} />}
-              {tab === 8 && (
-                <div className="panel stack">
-                  {agents.map((a) => (
-                    <p key={a}>
-                      {a} · {a === "Bruno" ? "Administrateur" : "Commercial"}
-                    </p>
-                  ))}
-                </div>
-              )}
+              {tab === 8 && <Team desk={desk} act={act} />}
               {tab === 9 && (
                 <form
                   className="panel stack"
@@ -509,6 +492,15 @@ export default function Home() {
                       go(1);
                   }}
                 >
+                  <label>
+                    Heure de visite
+                    <input
+                      type="time"
+                      required
+                      name="time"
+                      defaultValue="09:00"
+                    />
+                  </label>
                   {Object.entries({
                     name: "Nom et prénom",
                     contact: "E-mail",
@@ -528,7 +520,7 @@ export default function Home() {
                               ? "email"
                               : "text"
                         }
-                        defaultValue={k === "date" ? day() : ""}
+                        defaultValue={k === "date" ? visitDate || day() : ""}
                       />
                     </label>
                   ))}
@@ -555,7 +547,9 @@ export default function Home() {
               )}
               {tab === 10 && (
                 <>
-                  {tabs.map((_, i) => (i < 6 || admin ? menu(i) : null))}
+                  {tabs.map((_, i) =>
+                    i < 6 || i === 8 || admin ? menu(i) : null,
+                  )}
                   <button onClick={() => act("logout")}>Déconnexion</button>
                 </>
               )}
@@ -672,6 +666,36 @@ function Drawer({
                     : "Ouvrir le relevé"}
               </B>
             )}
+            <details>
+              <summary>Planifier ou modifier un rendez-vous</summary>
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  act(
+                    "appointment",
+                    Object.fromEntries(new FormData(e.currentTarget)),
+                  );
+                }}
+              >
+                <select aria-label="Rendez-vous" name="kind">
+                  <option>Visite</option>
+                  <option>Pose</option>
+                  <option>Rappel</option>
+                </select>
+                <input name="date" type="date" required defaultValue={f.date} />
+                <input
+                  name="time"
+                  type="time"
+                  required
+                  defaultValue={f.time ?? "09:00"}
+                />
+                <button>Enregistrer le rendez-vous</button>
+              </form>
+            </details>
+            <a href={"tel:" + f.phone}>
+              {f.phone} · {f.calls ?? 0} appel(s)
+            </a>
             <B variant="outline" onClick={() => show(!call)}>
               <Phone />
               Noter un appel
@@ -683,6 +707,7 @@ function Drawer({
                   e.preventDefault();
                   if (
                     await act("call", {
+                      date: new FormData(e.currentTarget).get("date"),
                       text: Array.from(
                         new FormData(e.currentTarget).values(),
                       ).join(" · "),

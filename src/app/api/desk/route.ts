@@ -1,3 +1,4 @@
+import { vendors, families } from "@/modules/model";
 import { approval, authenticPrices } from "@/modules/approval";
 import { NextRequest, NextResponse } from "next/server";
 import { agents, allowed, seed, day, current } from "@/modules/model";
@@ -7,6 +8,7 @@ import { form, price, revision, defaults } from "@/modules/pricing";
 import { z } from "zod";
 const fail = (error: string, status = 400) =>
   NextResponse.json({ error }, { status });
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const short = z.string().trim().min(1).max(200);
 export async function POST(req: NextRequest) {
   if (
@@ -50,12 +52,45 @@ export async function POST(req: NextRequest) {
       NextResponse.json({
         user,
         files: state.files,
+        absences: state.absences ?? [],
+        priorities: state.priorities ?? {},
         params: current(state.history),
         history: admin ? state.history : [],
         alerts: admin ? state.alerts : [],
       });
     if (b.action === "read") return view();
-    if (b.action === "params") {
+    const absent = (owner: string, date: string) =>
+      state.absences?.some(
+        (a) => a.agent === owner && date >= a.start && date <= a.end,
+      );
+    if (b.action === "absence") {
+      const agent = admin ? z.enum(agents).parse(b.agent) : user;
+      const list = (state.absences ??= []);
+      const start = z.iso.date().parse(b.start),
+        end = z.iso.date().parse(b.end);
+      if (end < start) return fail("La fin précède le début");
+      if (b.cancel === true)
+        state.absences = list.filter(
+          (a) => !(a.agent === agent && a.start === start && a.end === end),
+        );
+      else {
+        if (
+          list.some(
+            (a) => a.agent === agent && a.start <= end && a.end >= start,
+          )
+        )
+          return fail("Absence déjà enregistrée sur cette période");
+        list.push({ agent, start, end });
+      }
+    } else if (b.action === "priorities") {
+      if (!admin) return fail("Administration requise", 403);
+      const family = z.enum(families).parse(b.family),
+        order = z.array(z.enum(vendors)).length(vendors.length).parse(b.order);
+      if (new Set(order).size !== vendors.length)
+        return fail("Classement invalide");
+      const priorities = (state.priorities ??= {});
+      priorities[family] = order;
+    } else if (b.action === "params") {
       if (!admin) return fail("Administration requise", 403);
       const params = { ...defaults, ...b.params };
       if (
@@ -93,6 +128,9 @@ export async function POST(req: NextRequest) {
         by: user,
       });
     } else if (b.action === "create") {
+      const owner = admin ? z.enum(["Anaïs", "Nicolas"]).parse(b.owner) : user;
+      if (absent(owner, z.iso.date().parse(b.date)))
+        return fail("Commercial absent à cette date");
       state.files.unshift({
         id: Math.max(...state.files.map((f) => f.id)) + 1,
         name: short.parse(b.name),
@@ -100,7 +138,8 @@ export async function POST(req: NextRequest) {
         address: short.parse(b.address),
         phone: short.parse(b.phone),
         date: z.iso.date().parse(b.date),
-        owner: admin ? z.enum(["Anaïs", "Nicolas"]).parse(b.owner) : user,
+        time: time.parse(b.time ?? "09:00"),
+        owner,
         origin: short.parse(b.origin),
         status: "Brouillon",
         log: [],
@@ -111,6 +150,14 @@ export async function POST(req: NextRequest) {
       if (!f || !allowed(f, user)) return fail("Dossier non attribué", 403);
       const last = f.quotes.at(-1);
       let event = "";
+      const unavailable = (date: string) =>
+        absent(f.owner, date) &&
+        !(
+          f.delegate &&
+          f.until &&
+          f.until >= date &&
+          !absent(f.delegate, date)
+        );
       switch (b.action) {
         case "note":
           f.note = z.string().trim().min(1).max(2000).parse(b.text);
@@ -135,11 +182,35 @@ export async function POST(req: NextRequest) {
           event = "Transfert à " + b.agent;
           break;
         case "call":
+          if (b.date && unavailable(z.iso.date().parse(b.date)))
+            return fail("Commercial absent à cette date");
           event = "Appel · " + short.parse(b.text);
+          f.calls = (f.calls || 0) + 1;
+          f.lastCall = day();
+          if (b.date)
+            f.callback = {
+              date: z.iso.date().parse(b.date),
+              time: "09:00",
+              kind: "Rappel",
+            };
+          else delete f.callback;
           break;
         case "appointment":
-          f.date = z.iso.date().parse(b.date);
-          event = "Visite le " + f.date;
+          {
+            const date = z.iso.date().parse(b.date),
+              hour = time.parse(b.time),
+              kind = z.enum(["Visite", "Rappel", "Pose"]).parse(b.kind);
+            if (unavailable(date))
+              return fail(
+                "Commercial absent. Déléguez ou choisissez une autre date.",
+              );
+            if (kind === "Visite") {
+              f.date = date;
+              f.time = hour;
+            } else if (kind === "Pose") f.pose = { date, time: hour, kind };
+            else f.callback = { date, time: hour, kind };
+            event = kind + " le " + date + " à " + hour;
+          }
           break;
         case "draft":
         case "send": {
@@ -158,8 +229,10 @@ export async function POST(req: NextRequest) {
             f.draft = input;
             f.note = z.string().max(2000).parse(b.notes);
             event = "Brouillon enregistré";
-            if (result.pending) f.supplier = "Prix à confirmer";
-            else if (!last) delete f.supplier;
+            if (result.pending) {
+              f.supplier = "Prix à confirmer";
+              f.requestedAt ??= Date.now();
+            } else if (!last) delete f.supplier;
             break;
           }
           if (
@@ -197,6 +270,9 @@ export async function POST(req: NextRequest) {
           f.quotes.push(q);
           delete f.draft;
           f.status = "Envoyé";
+          delete f.callback;
+          delete f.lastCall;
+          if (result.pending) f.requestedAt = b.at;
           f.supplier = result.pending ? "Prix à confirmer" : "Confirmé";
           event =
             "Envoi simulé v" +
