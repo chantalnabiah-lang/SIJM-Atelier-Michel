@@ -7,7 +7,7 @@
 | Dépôt et tickets | Déjà opérationnel | 40 tickets et PR 41 |
 | Accès locaux et rôles | Déjà opérationnel | Tests de mot de passe, lecture, écriture et délégation |
 | Calculs obligatoires | Déjà opérationnel | 13 cas du §5 |
-| PDF et envoi simulé | Déjà opérationnel | Génération réelle et clic humain sur Gaudin |
+| PDF et envoi simulé | Déjà opérationnel | Génération réelle et clic de validation sur Gaudin, texte et pagination contrôlés |
 | IA et pièces jointes | À compléter | Dépôt privé testé, multimodal absent |
 | Catalogue et ProDevis | À compléter | Recherche et exports locaux, API officielle indisponible |
 | Relances, agenda, BI | À compléter | Jobs idempotents, suivi interne et indicateurs partiels |

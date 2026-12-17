@@ -46,7 +46,7 @@ npx playwright install chromium
 npm run e2e
 ```
 
-La suite Chromium utilise le port 3222 et une base temporaire. Sur Linux, Chromium système est utilisé s’il existe. La CI installe ses dépendances. Les résultats et les cas non exercés figurent dans [la recette](docs/recette-fonctionnelle.md).
+Installer également pdftotext (paquet poppler-utils) pour la vérification des documents. La suite Chromium utilise le port 3222 et une base temporaire. Sur Linux, Chromium système est utilisé s’il existe. La CI installe ses dépendances. Les résultats et les cas non exercés figurent dans [la recette](docs/recette-fonctionnelle.md).
 
 ## Dossier de livraison
 

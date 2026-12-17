@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib";
 import {
   Document,
   Page,
@@ -35,24 +36,11 @@ export async function render(q: Quote) {
     lineHeight: 1.45,
     color: "#222221",
   };
-  const footer = (
-    <Text
-      fixed
-      style={{ position: "absolute", bottom: 16, left: 38 }}
-      render={({ pageNumber, totalPages }) =>
-        numberOf(q) +
-        "    /    Document pédagogique fictif    /    " +
-        pageNumber +
-        " sur " +
-        totalPages
-      }
-    />
-  );
-  return renderToBuffer(
+  const buffer = await renderToBuffer(
     <Document>
       <Page size="A4" style={style}>
         <Mark />
-        <Text style={{ fontSize: 18, color: "#23564c" }}>
+        <Text style={{ fontSize: 18, color: "#23564c", marginBottom: 6 }}>
           LES ATELIERS MICHEL
         </Text>
         <Text>
@@ -61,9 +49,12 @@ export async function render(q: Quote) {
         <Text>
           SIRET 000 000 000 00000 · Décennale Démo France D-000 · RGE démo 001
         </Text>
-        <Text style={{ fontSize: 16, marginTop: 16 }}>
-          {numberOf(q)} · {new Date(q.at).toLocaleDateString("fr-FR")} · valable{" "}
-          {q.params.validite_devis_jours} jours
+        <Text style={{ fontSize: 16, marginTop: 16, marginBottom: 6 }}>
+          {numberOf(q)} ·{" "}
+          {new Date(q.at).toLocaleDateString("fr-FR", {
+            timeZone: "Europe/Paris",
+          })}{" "}
+          · valable {q.params.validite_devis_jours} jours
         </Text>
         <Text>
           {q.client} · {q.address} · {q.phone} · {q.contact}
@@ -116,7 +107,6 @@ export async function render(q: Quote) {
             </Text>
           )}
         </View>
-        {footer}
       </Page>
       <Page size="A4" style={style}>
         <Text style={{ fontSize: 18 }}>Conditions et accord · {q.client}</Text>
@@ -146,8 +136,22 @@ export async function render(q: Quote) {
             {t}
           </Text>
         ))}
-        {footer}
       </Page>
     </Document>,
   );
+
+  // Numéroter les pages réellement produites, y compris les débordements.
+  const doc = await PDFDocument.load(buffer);
+  const pages = doc.getPages();
+  pages.forEach((page, i) =>
+    page.drawText(
+      numberOf(q) +
+        "   /   Document pédagogique fictif   /   " +
+        (i + 1) +
+        " sur " +
+        pages.length,
+      { x: 38, y: 18, size: 9 },
+    ),
+  );
+  return Buffer.from(await doc.save());
 }

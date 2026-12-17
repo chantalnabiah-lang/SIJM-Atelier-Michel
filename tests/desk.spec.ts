@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, test, Page, APIRequestContext } from "@playwright/test";
 async function login(page: Page) {
   await page.goto("/");
@@ -35,6 +36,18 @@ for (const width of [1440, 375])
     await send.click();
     await expect(page.getByText("Envoi simulé enregistré")).toBeVisible();
     const pdf = await page.request.get("/api/pdf?id=1&v=1");
+    const text = execFileSync("pdftotext", ["-", "-"], {
+      input: await pdf.body(),
+      encoding: "utf8",
+    });
+    expect(text).toContain("Bon pour accord");
+    expect(text).toContain("Formulaire de rétractation");
+    expect(text).not.toMatch(/remise|accord fournisseur/i);
+    expect(text).toContain("1 sur 2");
+    expect(text).toContain("2 sur 2");
+    const match = text.match(/DEV-(\d{4})-(\d{2})(\d{2})-/);
+    expect(match).toBeTruthy();
+    expect(text).toContain(match![3] + "/" + match![2] + "/" + match![1]);
     expect((await pdf.body()).subarray(0, 4).toString()).toBe("%PDF");
   });
 test("accès et délégation", async ({ request: r }) => {
