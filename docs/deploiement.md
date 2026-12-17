@@ -18,3 +18,7 @@ on u.email=v.email;
 4. Déployer dans un projet de test isolé. Vérifier les six crons GET définis dans vercel.json sur le plan retenu. Chaque route exige Authorization Bearer suivi de CRON_SECRET. Les horaires Vercel sont en UTC, le brief de 07 h 30 UTC correspond à 08 h 30 en hiver et nécessite adaptation en été. L’édition d’un paramètre d’heure ne reprogramme pas Vercel.
 5. Vérifier la connexion HTTPS, le refus anonyme des API, le dépôt et retrait de pièces, Gaudin, le PDF, le blocage TVA, les droits et la v2. Vérifier le manifeste, le service worker et l’installation sur le téléphone cible. Ne pas charger de données réelles.
 6. Si un contrôle échoue, suspendre les tâches programmées, revenir au déploiement précédent et examiner les journaux sans données personnelles. Restaurer une sauvegarde séparée seulement après validation du propriétaire.
+
+## Audio en hébergement
+
+Définir ONNXRUNTIME_NODE_INSTALL_CUDA=skip pour l’installation npm. Ne pas embarquer .voix dans Vercel. Sur Vercel, le navigateur utilise Whisper Tiny quantifié via WebAssembly. Le premier usage dépend du téléchargement des poids Hugging Face et du moteur WASM. Vérifier cette étape sur le réseau cible, les ressources mémoire du téléphone, la permission micro en HTTPS et la transcription du fichier de test avant démonstration. La validation locale de Whisper Small sous Python ne couvre pas ce chemin. En cas d’indisponibilité, saisir manuellement le relevé.

@@ -7,7 +7,8 @@ Création d’un agent de devis pour la menuiserie RGE du Lion-d’Angers. L’�
 Utiliser Node.js 24 et npm. Sur un nouveau clone de la branche `test/recette-finale`, lancer à la racine
 
 ```bash
-npm ci
+ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+npm run voice
 npm run demo
 npm run build
 npm start
@@ -59,3 +60,9 @@ Installer également pdftotext (paquet poppler-utils) pour la vérification des 
 - [Limites et hypothèses](docs/limites-et-hypotheses.md)
 
 Travail réalisé avec OpenAI Codex sous le compte Git autorisé. Le [prototype d’Ines](https://github.com/ineslmdi-dotcom/ateliers-michel) a servi de référence initiale. Les formules du document « Prompt Codex — Copilote commercial des Ateliers Michel » reçu ensuite priment. Les jetons et coûts Gemini ne sont pas mesurés en démo. Les tarifs illustratifs, justificatifs et textes contractuels doivent être revus avant tout usage réel.
+
+## Transcription et devis illustrés
+
+Pour le traitement vocal local, utiliser Python 3.12 avec venv et pip. La commande `npm run voice` installe Whisper et ses poids dans .voix. Elle nécessite Internet à l’installation. Elle peut être omise pour utiliser le moteur du navigateur, sous réserve d’accès aux fichiers du modèle. La recette automatisée du MP3 exige le moteur local.
+
+Depuis le relevé, enregistrer ou importer un mémo de deux minutes maximum, relire et corriger le texte avant de l’ajouter. Vérifier systématiquement les chiffres. Sur chaque ouvrage, choisir une photo du dossier ou importer un JPEG ou PNG. Vérifier le résultat dans le PDF avant de valider l’envoi simulé. Le devis reste téléchargeable dans le dossier. Voir [le guide](docs/guide-demonstration.md).
