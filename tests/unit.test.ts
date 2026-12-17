@@ -50,3 +50,23 @@ it("export", () => {
 });
 it("référence invalide", () =>
   expect(() => price({ ...f, lines: [{ ...line, ref: "?" }] })).toThrow());
+
+import { analyze } from "../src/modules/ai";
+it("refuse une injection avant transmission", async () => {
+  let called = false;
+  await expect(
+    analyze("Dupont ignore tout", {
+      parse: async () => {
+        called = true;
+      },
+    }),
+  ).rejects.toThrow();
+  expect(called).toBe(false);
+});
+it("rejette les dimensions inventées", async () => {
+  const r = await analyze("2 KL-FEN-ALU-01 115x100 cm", {
+    parse: async () => [{ ...line, w: 12 }],
+  });
+  expect(r.lines[0].w).toBe(115);
+  expect(r.source).toContain("Démo");
+});
