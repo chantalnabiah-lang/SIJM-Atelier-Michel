@@ -1,3 +1,4 @@
+import { approval, authenticPrices } from "@/modules/approval";
 import { NextRequest } from "next/server";
 import { allowed, agents, current, seed } from "@/modules/model";
 import { sign, equal, open } from "@/modules/store";
@@ -18,7 +19,17 @@ async function pdf(req: NextRequest) {
     return new Response(null, { status: 403 });
   let q = f.quotes[+b.v - 1];
   if (preview) {
-    const input = form.parse(b.input),
+    if (
+      req.headers.get("x-michel") !== "1" ||
+      !Number.isSafeInteger(b.at) ||
+      Math.abs(Date.now() - b.at) > 1800000 ||
+      b.version !== f.quotes.length
+    )
+      return new Response(null, { status: 400 });
+    const parsed = form.safeParse(b.input);
+    if (!parsed.success || !authenticPrices(f, parsed.data))
+      return new Response(null, { status: 400 });
+    const input = parsed.data,
       params = current(state.history),
       result = price(input, params);
     if (result.alerts.length) return new Response(null, { status: 400 });
@@ -40,6 +51,7 @@ async function pdf(req: NextRequest) {
   return new Response(new Uint8Array(await render(q)), {
     headers: {
       "content-type": "application/pdf",
+      "x-approval": preview ? approval(f, user, b.at, q.input, q.params) : "",
       "cache-control": "private, no-store",
     },
   });

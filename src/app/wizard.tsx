@@ -48,6 +48,8 @@ export default function Wizard({
     [attest, att] = useState(false),
     [force, allow] = useState(false),
     [accept, check] = useState(false),
+    [proof, token] = useState(""),
+    [ready, loaded] = useState(false),
     [pdf, url] = useState(""),
     [working, wait] = useState(false),
     [at, date] = useState(0),
@@ -97,6 +99,9 @@ export default function Wizard({
         });
         if (!response.ok)
           throw Error("Aperçu indisponible. Vérifiez le dossier.");
+        check(false);
+        loaded(false);
+        token(response.headers.get("x-approval") || "");
         url(URL.createObjectURL(await response.blob()));
       }
       move(step + 1);
@@ -438,7 +443,13 @@ export default function Wizard({
           )}
           {step === 5 && r && (
             <section className="panel stack">
-              <iframe title="Aperçu A4" src={pdf} width="100%" height="540" />
+              <iframe
+                onLoad={() => loaded(true)}
+                title="Aperçu A4"
+                src={pdf}
+                width="100%"
+                height="540"
+              />
               <a download="devis.pdf" href={pdf}>
                 Télécharger le PDF
               </a>
@@ -472,6 +483,7 @@ export default function Wizard({
               <label>
                 <input
                   type="checkbox"
+                  disabled={!ready}
                   checked={accept}
                   onChange={(e) => check(e.target.checked)}
                 />
@@ -489,6 +501,7 @@ export default function Wizard({
                     await act("send", {
                       ...data,
                       accept,
+                      proof,
                       force,
                       attest,
                       at,

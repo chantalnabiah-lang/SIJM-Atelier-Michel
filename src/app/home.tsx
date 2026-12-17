@@ -298,6 +298,7 @@ export default function Home() {
                 <div>
                   <p className="eyebrow">
                     {new Date().toLocaleDateString("fr-FR", {
+                      timeZone: "Europe/Paris",
                       weekday: "long",
                       day: "numeric",
                       month: "long",

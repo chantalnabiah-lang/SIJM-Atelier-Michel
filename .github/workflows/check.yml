@@ -11,6 +11,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: node check-secrets.mjs
       - run: npm ci
       - run: npm run lint && npm run typecheck && npm test && npm run build
       - run: npx playwright install --with-deps chromium

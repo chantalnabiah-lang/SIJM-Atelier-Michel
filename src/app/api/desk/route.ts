@@ -1,3 +1,4 @@
+import { approval, authenticPrices } from "@/modules/approval";
 import { NextRequest, NextResponse } from "next/server";
 import { agents, allowed, seed, day, current } from "@/modules/model";
 import { open, sign, equal, authenticate } from "@/modules/store";
@@ -130,15 +131,20 @@ export async function POST(req: NextRequest) {
           const input = form.parse(b.input),
             params = current(state.history),
             result = price(input, params);
+          if (!authenticPrices(f, input))
+            return fail("Confirmation fournisseur invalide");
           if (b.action === "draft") {
             f.draft = input;
             f.note = z.string().max(2000).parse(b.notes);
             event = "Brouillon enregistré";
             if (result.pending) f.supplier = "Prix à confirmer";
+            else if (!last) delete f.supplier;
             break;
           }
           if (
-            !b.accept ||
+            b.accept !== true ||
+            typeof b.proof !== "string" ||
+            !equal(b.proof, approval(f, user, b.at, input, params)) ||
             !Number.isSafeInteger(b.at) ||
             Math.abs(Date.now() - b.at) > 1800000 ||
             b.total !== result.total ||
