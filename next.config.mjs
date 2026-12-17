@@ -1,1 +1,2 @@
-export default {serverExternalPackages:["@react-pdf/renderer"],devIndicators:false}
+const config = {serverExternalPackages:["@react-pdf/renderer"],devIndicators:false}
+export default config
