@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
     "@playwright/test": "^1.66.0",
     "@radix-ui/react-slot": "^1.5.3",
     "@react-pdf/renderer": "^4.9.2",
@@ -19,6 +20,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.11.3",
+    "sharp": "^0.35.6",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
@@ -35,7 +37,8 @@
     "test": "vitest run tests/unit.test.ts",
     "e2e": "playwright test",
     "demo": "node demo.mjs",
-    "dbtest": "node tests/database.mjs"
+    "dbtest": "node tests/database.mjs",
+    "voice": "python tools/voice/install.py"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3"

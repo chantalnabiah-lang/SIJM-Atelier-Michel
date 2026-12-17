@@ -76,6 +76,10 @@ const positive = z.number().int().positive(),
   amount = positive.max(10000000),
   time = z.number().min(0).max(1000);
 export const line = z.object({
+  photo: z
+    .string()
+    .regex(/^photo-[a-f0-9-]{36}\.(jpg|png)$/)
+    .optional(),
   ref: z.string(),
   qty: positive.max(100),
   w: positive.max(9000),
@@ -206,7 +210,7 @@ export function allocate(base: Record<string, number>, fees: number) {
 export function price(input: Form, p = defaults) {
   const f = form.parse(input),
     alerts: string[] = [],
-    rows: { name: string; amount: number; tax?: number }[] = [],
+    rows: { name: string; amount: number; photo?: string; tax?: number }[] = [],
     base: Record<string, number> = {};
   let pose = 0,
     depose = 0,
@@ -244,8 +248,8 @@ export function price(input: Form, p = defaults) {
       ) / 100;
     pose += a;
     depose += b;
-    function add(name: string, amount: number, work = false) {
-      rows.push({ name, amount, tax });
+    function add(name: string, amount: number, work = false, photo?: string) {
+      rows.push({ name, amount, tax, photo });
       base[tax] = (base[tax] || 0) + amount;
       if (work) labor += amount;
       else goods += amount;
@@ -263,6 +267,8 @@ export function price(input: Form, p = defaults) {
         " " +
         (l.finish || ""),
       unit * l.qty,
+      false,
+      l.photo,
     );
     if (trim)
       add(

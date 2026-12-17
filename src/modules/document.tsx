@@ -1,6 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import {
   Document,
+  Image as PdfImage,
   Page,
   Text,
   View,
@@ -28,7 +29,7 @@ function Mark() {
     </Svg>
   );
 }
-export async function render(q: Quote) {
+export async function render(q: Quote, photos = new Map<string, Buffer>()) {
   const r = q.result;
   const style = {
     padding: 38,
@@ -75,7 +76,14 @@ export async function render(q: Quote) {
               gap: 6,
             }}
           >
-            {v.name.includes(" mm ×") && <Mark />}
+            {v.photo ? (
+              <PdfImage
+                src={{ data: photos.get(v.photo)!, format: "jpg" }}
+                style={{ width: 80, height: 60, objectFit: "contain" }}
+              />
+            ) : (
+              v.name.includes(" mm ×") && <Mark />
+            )}
             <Text style={{ flex: 1 }}>
               {v.name.replace("→ chantier", "vers " + q.address)}
             </Text>

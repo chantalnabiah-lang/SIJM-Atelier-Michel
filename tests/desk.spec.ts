@@ -192,3 +192,78 @@ test("TVA réduite et preuve de prévisualisation", async ({ request: r }) => {
     (await post(r, "send", { ...data, proof, attest: true })).status(),
   ).toBe(409);
 });
+test("transcription française relue avant intégration", async ({ page }) => {
+  test.setTimeout(150000);
+  await login(page);
+  await page.locator(".entry").filter({ hasText: "Gaudin" }).first().click();
+  await page.getByText(/Ouvrir le relevé|Créer une version/).click();
+  const note = page.getByLabel("Note de chantier");
+  const before = await note.inputValue();
+  await page
+    .getByLabel("Importer et transcrire")
+    .setInputFiles("tests/fixtures/chantier.mp3");
+  const transcript = page.getByLabel("Transcription à relire");
+  await expect(transcript).toHaveValue(/fenêtres|salon/i, { timeout: 120000 });
+  expect(await note.inputValue()).toBe(before);
+  await transcript.fill("Deux fenêtres dans le salon, à contrôler.");
+  await page.getByText("Ajouter au relevé").click();
+  await expect(note).toHaveValue(/Deux fenêtres dans le salon/);
+  const saved = await (await post(page.request, "read")).json();
+  expect(saved.files[0].note).toContain("Deux fenêtres dans le salon");
+});
+test("illustration privée conservée sur la ligne et dans le PDF envoyé", async ({
+  page,
+}) => {
+  await login(page);
+  await page.locator(".entry").filter({ hasText: "Gaudin" }).first().click();
+  await page.getByText(/Ouvrir le relevé|Créer une version/).click();
+  await page.getByText("Structurer le relevé").click();
+  const image = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page
+    .getByLabel("Importer une photo du produit")
+    .first()
+    .setInputFiles({
+      name: "produit.png",
+      mimeType: "image/png",
+      buffer: image,
+    });
+  await expect(page.getByText("Retirer du devis")).toHaveCount(1);
+  for (let n = 0; n < 3; n++) await page.getByText("Continuer").click();
+  await expect(page.getByAltText("Illustration du produit")).toHaveCount(1);
+  await page.getByText("Valider et prévisualiser").click();
+  await expect(async () => {
+    await page
+      .getByRole("checkbox", { name: /Je valide/ })
+      .check({ timeout: 2000 });
+  }).toPass({ timeout: 10000 });
+  await page.getByText("Simuler l’envoi").click();
+  await expect(page.getByText("Envoi simulé enregistré")).toBeVisible();
+  const r = page.request;
+  const quote = (await (await post(r, "read")).json()).files[0].quotes.at(-1);
+  const key = quote.input.lines[0].photo;
+  expect(key).toMatch(/^photo-/);
+  expect(quote.input.lines[1].photo).toBeUndefined();
+  const pdf = await r.get("/api/pdf?id=1&v=" + quote.version);
+  expect(
+    execFileSync("pdfimages", ["-list", "-"], {
+      input: await pdf.body(),
+      encoding: "utf8",
+    }),
+  ).toMatch(/image\s+1\s+1/);
+  expect(
+    (
+      await r.delete("/api/media?id=1&key=" + key, {
+        headers: { "x-michel": "1" },
+      })
+    ).status(),
+  ).toBe(409);
+  const data = { id: 3, at: Date.now(), input: quote.input, version: 1 };
+  const other = (await (await post(r, "read")).json()).files[2];
+  data.version = other.quotes.length;
+  expect(
+    (await r.post("/api/pdf", { headers: { "x-michel": "1" }, data })).status(),
+  ).toBe(400);
+});

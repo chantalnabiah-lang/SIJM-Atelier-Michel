@@ -1,6 +1,6 @@
 "use client";
 import { alternatives, suggestion } from "@/modules/pricing";
-import { Media } from "./media";
+import { Media, ProductPhoto, Picture } from "./media";
 import { useState } from "react";
 import { Button as B } from "@/components/ui/button";
 import { ArrowRight, ArrowLeft, Plus, X } from "lucide-react";
@@ -38,6 +38,7 @@ export default function Wizard({
   close: () => void;
 }) {
   const [step, advance] = useState(f.draft ? 1 : 0),
+    [files, setFiles] = useState(f.media ?? []),
     [note, write] = useState(f.note ?? notes[f.id - 1] ?? ""),
     [input, set] = useState<Form>(
       f.draft ?? {
@@ -150,10 +151,29 @@ export default function Wizard({
               </label>
               <small>
                 Une ligne par ouvrage · quantité, référence et largeur × hauteur
-                en mm. Les commentaires restent à contrôler. Les pièces
-                multimédias ne sont pas analysées dans cette version.
+                en mm. Les commentaires restent à contrôler. Les photos du
+                dossier peuvent illustrer les ouvrages à l’étape suivante.
               </small>
-              <Media f={f} />
+              <Media
+                id={f.id}
+                files={files}
+                set={setFiles}
+                append={async (text) => {
+                  const combined = [note.trim(), text]
+                    .filter(Boolean)
+                    .join("\n");
+                  if (combined.length > 2000) {
+                    fail(
+                      "Le relevé dépasse 2 000 caractères. Raccourcissez la transcription.",
+                    );
+                    return false;
+                  }
+                  if (!(await act("note", { text: combined }))) return false;
+                  write(combined);
+                  fail("");
+                  return true;
+                }}
+              />
               <details>
                 <summary>Références disponibles</summary>
                 {catalog.map((p) => (
@@ -183,6 +203,13 @@ export default function Wizard({
                         Retirer
                       </button>
                     </div>
+                    <ProductPhoto
+                      id={f.id}
+                      files={files}
+                      set={setFiles}
+                      value={l.photo}
+                      choose={(photo) => patch(i, { photo })}
+                    />
                     <select
                       aria-label="Produit"
                       value={l.ref}
@@ -483,7 +510,10 @@ export default function Wizard({
               )}
               {r.rows.map((v, i) => (
                 <div className="spread" key={i}>
-                  <span>{v.name}</span>
+                  <span className="row">
+                    {v.photo && <Picture id={f.id} name={v.photo} />}
+                    {v.name}
+                  </span>
                   <b>{money(v.amount)}</b>
                 </div>
               ))}

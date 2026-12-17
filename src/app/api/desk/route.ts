@@ -112,6 +112,10 @@ export async function POST(req: NextRequest) {
       const last = f.quotes.at(-1);
       let event = "";
       switch (b.action) {
+        case "note":
+          f.note = z.string().trim().min(1).max(2000).parse(b.text);
+          event = "Relevé relu et enregistré";
+          break;
         case "parse":
           return NextResponse.json(
             await analyze(z.string().max(2000).parse(b.notes)),

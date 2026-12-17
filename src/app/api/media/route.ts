@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { agents, allowed, seed } from "@/modules/model";
 import { open, sign, equal, cloud } from "@/modules/store";
-import { DatabaseSync } from "node:sqlite";
+import { local, readMedia, thumbnail } from "@/modules/photos";
+import { transcribe } from "@/modules/transcription";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 const kinds = {
@@ -12,14 +13,9 @@ const kinds = {
   "audio/wav": "wav",
   "audio/mp4": "m4a",
   "audio/x-wav": "wav",
+  "audio/ogg": "ogg",
+  "audio/x-m4a": "m4a",
 };
-function local() {
-  const db = new DatabaseSync(process.env.DB_FILE || "michel.sqlite");
-  db.exec(
-    "create table if not exists media(path text primary key, content blob)",
-  );
-  return db;
-}
 async function media(req: NextRequest) {
   const [i, exp, sig] = (req.cookies.get("session")?.value || "").split("."),
     user = agents[+i];
@@ -35,18 +31,17 @@ async function media(req: NextRequest) {
   if (req.method === "GET") {
     if (!key || !files.includes(key))
       return new Response(null, { status: 404 });
-    const path = f.id + "/" + key;
-    let content: Blob | Uint8Array<ArrayBuffer> | undefined;
-    if (bucket) content = (await bucket.download(path)).data ?? undefined;
-    else {
-      const db = local();
+    const content = await readMedia(f.id, key);
+    if (content && params.get("preview") === "1" && key.startsWith("photo-")) {
       try {
-        const v = db
-          .prepare("select content from media where path=?")
-          .get(path)?.content;
-        if (v instanceof Uint8Array) content = new Uint8Array(v);
-      } finally {
-        db.close();
+        return new Response(new Uint8Array(await thumbnail(content)), {
+          headers: {
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "private,no-store",
+          },
+        });
+      } catch {
+        return new Response(null, { status: 422 });
       }
     }
     if (!content) return new Response(null, { status: 404 });
@@ -61,9 +56,25 @@ async function media(req: NextRequest) {
   }
   if (!allowed(f, user) || req.headers.get("x-michel") !== "1")
     return new Response(null, { status: 403 });
+  if (req.method === "POST" && params.get("action") === "transcribe") {
+    if (!key?.startsWith("memo-") || !files.includes(key))
+      return new Response(null, { status: 404 });
+    const bytes = await readMedia(f.id, key);
+    if (!bytes) return new Response(null, { status: 404 });
+    return transcribe(bytes);
+  }
   if (req.method === "DELETE") {
     if (!key || !files.includes(key))
       return new Response(null, { status: 404 });
+    if (
+      [f.draft, ...f.quotes.map((q) => q.input)].some((input) =>
+        input?.lines.some((l) => l.photo === key),
+      )
+    )
+      return new Response(null, { status: 409 });
+    files.splice(files.indexOf(key), 1);
+    f.log.unshift(user + " · Suppression de pièce");
+    await save();
     const path = f.id + "/" + key;
     if (bucket) {
       if ((await bucket.remove([path])).error)
@@ -76,7 +87,7 @@ async function media(req: NextRequest) {
         db.close();
       }
     }
-    files.splice(files.indexOf(key), 1);
+    return Response.json(files);
   } else {
     const kind = z
       .enum(["photo", "croquis", "memo"])
@@ -96,6 +107,13 @@ async function media(req: NextRequest) {
       return new Response(null, { status: 413 });
     const bytes = new Uint8Array(await req.arrayBuffer());
     if (bytes.length !== size) return new Response(null, { status: 400 });
+    if (kind.data === "photo") {
+      try {
+        await thumbnail(bytes);
+      } catch {
+        return new Response(null, { status: 422 });
+      }
+    }
     const name = kind.data + "-" + randomUUID() + "." + kinds[type],
       path = f.id + "/" + name;
     if (bucket) {

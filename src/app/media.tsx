@@ -1,75 +1,327 @@
-import { useState } from "react";
-import { FileData } from "@/modules/model";
-export function Media({ f }: { f: FileData }) {
-  const [files, set] = useState(f.media ?? []),
-    [busy, wait] = useState(false),
-    [error, fail] = useState("");
-  const base = "/api/media?id=" + f.id;
-  async function send(path: string, file?: File) {
-    wait(true);
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import { Mic, Square, Paperclip } from "lucide-react";
+import { Button } from "@/components/ui/button";
+type Props = { id: number; files: string[]; set: (files: string[]) => void };
+const base = (id: number) => "/api/media?id=" + id;
+async function upload(id: number, kind: string, file: Blob) {
+  if (file.size > 4000000)
+    throw Error("Fichier trop volumineux (4 Mo maximum).");
+  const r = await fetch(base(id) + "&type=" + kind, {
+    method: "POST",
+    headers: { "x-michel": "1" },
+    body: file,
+  });
+  if (!r.ok)
+    throw Error(
+      "Vérifiez le format du fichier et la limite de 20 pièces par dossier.",
+    );
+  return (await r.json()) as string[];
+}
+export function Picture({ id, name }: { id: number; name: string }) {
+  return (
+    <Image
+      unoptimized
+      src={base(id) + "&preview=1&key=" + name}
+      alt="Illustration du produit"
+      width={104}
+      height={78}
+      className="rounded-lg object-contain h-[78px]"
+    />
+  );
+}
+export function ProductPhoto({
+  id,
+  files,
+  set,
+  value,
+  choose,
+}: { value?: string; choose: (key?: string) => void } & Props) {
+  const [error, fail] = useState(""),
+    [busy, wait] = useState(false);
+  const photos = files.filter((n) => n.startsWith("photo-"));
+  return (
+    <section className="stack rounded-xl bg-gray-50 p-4">
+      <div className="spread">
+        <b>Illustration du produit</b>
+        {value && <button onClick={() => choose()}>Retirer du devis</button>}
+      </div>
+      {value && <Picture id={id} name={value} />}
+      <small>
+        Seule la photo choisie apparaît sur cette ligne du PDF client.
+      </small>
+      {photos.length > 0 && (
+        <div className="row">
+          {photos.map((name, i) => (
+            <button
+              disabled={busy}
+              key={name}
+              aria-label={"Choisir la photo " + (i + 1)}
+              aria-pressed={name === value}
+              className={name === value ? "ring-2 ring-green-800" : ""}
+              onClick={() => choose(name)}
+            >
+              <Picture id={id} name={name} />
+            </button>
+          ))}
+        </div>
+      )}
+      <label>
+        Importer une photo du produit
+        <input
+          type="file"
+          accept="image/png,image/jpeg"
+          disabled={busy}
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file) return;
+            fail("");
+            wait(true);
+            try {
+              const names = await upload(id, "photo", file);
+              set(names);
+              choose(names.at(-1));
+            } catch (e) {
+              fail((e as Error).message);
+            } finally {
+              wait(false);
+            }
+          }}
+        />
+      </label>
+      {busy && "Préparation de la photo…"}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+export function Media({
+  id,
+  files,
+  set,
+  append,
+}: Props & { append: (text: string) => Promise<boolean> }) {
+  const [busy, wait] = useState(""),
+    [error, fail] = useState(""),
+    [text, write] = useState(""),
+    [recording, record] = useState(false);
+  const recorder = useRef<MediaRecorder | null>(null);
+  useEffect(
+    () => () => {
+      const r = recorder.current;
+      if (r) {
+        r.onstop = null;
+        r.stream.getTracks().forEach((t) => t.stop());
+      }
+    },
+    [],
+  );
+  async function convert(key: string) {
+    wait("Transcription en français…");
     fail("");
     try {
-      const res = await fetch(base + path, {
-        method: file ? "POST" : "DELETE",
-        body: file,
+      const path = base(id) + "&key=" + key;
+      const r = await fetch(path + "&action=transcribe", {
+        method: "POST",
         headers: { "x-michel": "1" },
       });
-      if (!res.ok) throw Error();
-      set(await res.json());
-      return true;
-    } catch {
-      fail("Échec de la pièce jointe. Vérifiez le format et la taille.");
-      return false;
+      if (r.status === 503) {
+        wait(
+          "Chargement de Whisper dans votre navigateur. Premier téléchargement d’environ 40 Mo…",
+        );
+        const { browserTranscript } = await import("./speech");
+        write(await browserTranscript(path));
+      } else {
+        const data = await r.json();
+        if (!r.ok) throw Error(data.error || "Transcription indisponible");
+        write(data.text);
+      }
+    } catch (e) {
+      fail((e as Error).message);
     } finally {
-      wait(false);
+      wait("");
     }
   }
+  async function add(kind: string, list: Blob[]) {
+    wait("Enregistrement…");
+    fail("");
+    try {
+      for (const file of list) {
+        const names = await upload(id, kind, file);
+        set(names);
+        if (kind === "memo") await convert(names.at(-1)!);
+      }
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait("");
+    }
+  }
+  async function start() {
+    fail("");
+    let stream: MediaStream | undefined;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const r = new MediaRecorder(stream, { audioBitsPerSecond: 64000 });
+      recorder.current = r;
+      const chunks: Blob[] = [];
+      r.ondataavailable = (e) => chunks.push(e.data);
+      const timer = setTimeout(() => {
+        if (r.state === "recording") r.stop();
+      }, 119000);
+      r.onstop = () => {
+        clearTimeout(timer);
+        record(false);
+        r.stream.getTracks().forEach((t) => t.stop());
+        recorder.current = null;
+        add("memo", [new Blob(chunks, { type: r.mimeType })]);
+      };
+      r.start();
+      record(true);
+    } catch {
+      stream?.getTracks().forEach((t) => t.stop());
+      fail(
+        "Micro indisponible. Autorisez-le sur HTTPS ou importez un fichier audio.",
+      );
+    }
+  }
+  const locked = !!busy || recording;
   return (
-    <details>
-      <summary>Photos, croquis et mémos · {files.length}/20</summary>
-      <p>4 Mo par fichier · données fictives uniquement</p>
-      {Object.entries({
-        photo: "Photos",
-        croquis: "Croquis",
-        memo: "Mémo vocal",
-      }).map(([k, v]) => (
-        <label key={k}>
-          {v}
-          <input
-            type="file"
-            disabled={busy}
-            multiple
-            accept={
-              k === "memo"
-                ? "audio/wav,audio/mpeg,audio/webm,audio/mp4"
-                : "image/png,image/jpeg"
-            }
-            onChange={async (e) => {
-              const files = Array.from(e.target.files ?? []);
-              e.target.value = "";
-              for (const file of files)
-                if (!(await send("&type=" + k, file))) break;
-            }}
-          />
-        </label>
-      ))}
-      {busy && "Enregistrement…"}
-      {error && <p className="error">{error}</p>}
-      {files.map((name, i) => (
-        <div className="spread" key={name}>
-          <a href={base + "&key=" + name}>
-            Télécharger {name.split("-")[0]} {i + 1}
-          </a>
-          <button
-            disabled={busy}
-            onClick={() => {
-              if (confirm("Supprimer cette pièce ?")) send("&key=" + name);
-            }}
-          >
-            Supprimer
-          </button>
+    <section className="stack">
+      <h2>Mémo vocal</h2>
+      <small>
+        Français · 2 min et 4 Mo maximum. La voix reste sur le serveur local ou
+        dans le navigateur pour la transcription. N’utilisez que des données
+        fictives.
+      </small>
+      <Button
+        variant="outline"
+        disabled={!!busy || !!text}
+        onClick={() => (recording ? recorder.current?.stop() : start())}
+      >
+        {recording ? (
+          <>
+            <Square />
+            Arrêter et transcrire
+          </>
+        ) : (
+          <>
+            <Mic />
+            Enregistrer un mémo
+          </>
+        )}
+      </Button>
+      <label>
+        Importer et transcrire un mémo
+        <input
+          type="file"
+          disabled={locked || !!text}
+          accept="audio/wav,audio/mpeg,audio/webm,audio/mp4,audio/ogg,.m4a"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) add("memo", [file]);
+          }}
+        />
+      </label>
+      {busy && <p role="status">{busy}</p>}
+      {error && (
+        <p className="error notice" role="alert">
+          {error}
+        </p>
+      )}
+      {text !== "" && (
+        <div className="stack">
+          <label>
+            Transcription à relire
+            <textarea
+              rows={5}
+              value={text}
+              onChange={(e) => write(e.target.value)}
+            />
+          </label>
+          <small>
+            Vérifiez les nombres, les cotes et les références. Les lignes
+            chiffrées doivent être saisies au format indiqué dans le relevé.
+          </small>
+          <div className="row">
+            <Button
+              disabled={!text.trim() || locked}
+              onClick={async () => {
+                if (await append(text.trim())) write("");
+              }}
+            >
+              Ajouter au relevé
+            </Button>
+            <button onClick={() => write("")}>Écarter le texte</button>
+          </div>
         </div>
-      ))}
-    </details>
+      )}
+      <details>
+        <summary>
+          <Paperclip className="inline" /> Photos, croquis et mémos ·{" "}
+          {files.length}/20
+        </summary>
+        {["photo", "croquis"].map((k) => (
+          <label key={k}>
+            {k === "photo" ? "Photos" : "Croquis"} · JPEG ou PNG
+            <input
+              type="file"
+              multiple
+              accept="image/jpeg,image/png"
+              disabled={locked}
+              onChange={(e) => {
+                const list = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                add(k, list);
+              }}
+            />
+          </label>
+        ))}
+        {files.map((key, i) => (
+          <div className="spread" key={key}>
+            <a href={base(id) + "&key=" + key}>
+              Télécharger {key.split("-")[0]} {i + 1}
+            </a>
+            {key.startsWith("memo-") && (
+              <button disabled={locked || !!text} onClick={() => convert(key)}>
+                Transcrire
+              </button>
+            )}
+            <button
+              disabled={locked}
+              onClick={async () => {
+                if (!confirm("Supprimer cette pièce ?")) return;
+                wait("Suppression…");
+                fail("");
+                try {
+                  const r = await fetch(base(id) + "&key=" + key, {
+                    method: "DELETE",
+                    headers: { "x-michel": "1" },
+                  });
+                  if (!r.ok)
+                    throw Error(
+                      r.status === 409
+                        ? "Cette photo est liée à un devis ou à un brouillon."
+                        : "Suppression impossible",
+                    );
+                  set(await r.json());
+                } catch (e) {
+                  fail((e as Error).message);
+                } finally {
+                  wait("");
+                }
+              }}
+            >
+              Supprimer
+            </button>
+          </div>
+        ))}
+      </details>
+    </section>
   );
 }

@@ -25,6 +25,7 @@ export function approval(
 }
 export function authenticPrices(f: FileData, input: Form) {
   return input.lines.every((l, i) => {
+    if (l.photo && !f.media?.includes(l.photo)) return false;
     if (l.confirmed === undefined) return true;
     const saved = f.draft?.lines[i];
     return (

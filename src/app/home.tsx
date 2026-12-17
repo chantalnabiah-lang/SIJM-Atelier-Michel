@@ -289,6 +289,9 @@ export default function Home() {
               busy={busy}
               act={act}
               close={() => {
+                api("read")
+                  .then(set)
+                  .catch(() => err("Actualisation impossible"));
                 go(1);
                 select(w.id);
               }}

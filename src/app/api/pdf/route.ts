@@ -1,3 +1,4 @@
+import { readMedia, thumbnail } from "@/modules/photos";
 import { approval, authenticPrices } from "@/modules/approval";
 import { NextRequest } from "next/server";
 import { allowed, agents, current, seed } from "@/modules/model";
@@ -48,7 +49,16 @@ async function pdf(req: NextRequest) {
     };
   }
   if (!q) return new Response(null, { status: 404 });
-  return new Response(new Uint8Array(await render(q)), {
+  const photos = new Map<string, Buffer>();
+  for (const line of q.input.lines) {
+    if (!line.photo || photos.has(line.photo)) continue;
+    if (!f.media?.includes(line.photo))
+      return new Response(null, { status: 409 });
+    const data = await readMedia(f.id, line.photo);
+    if (!data) return new Response(null, { status: 409 });
+    photos.set(line.photo, await thumbnail(data));
+  }
+  return new Response(new Uint8Array(await render(q, photos)), {
     headers: {
       "content-type": "application/pdf",
       "x-approval": preview ? approval(f, user, b.at, q.input, q.params) : "",
