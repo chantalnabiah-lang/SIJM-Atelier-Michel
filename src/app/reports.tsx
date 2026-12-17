@@ -43,7 +43,9 @@ export function Analytics({ files }: { files: FileData[] }) {
       .filter((q) => q.creationMs && now - q.at <= period * 86400000)
       .map((q) => q.creationMs!),
   );
-  const confirmed = sent.filter((f) => f.confirmedAt);
+  const confirmed = sent.filter(
+    (f) => f.confirmedAt && f.quotes.some((q) => q.result.pending),
+  );
   const previous = files.filter((f) => {
     const q = f.quotes.at(-1);
     return (
@@ -53,6 +55,9 @@ export function Analytics({ files }: { files: FileData[] }) {
       f.status === "Signé"
     );
   });
+  const months = Array.from(
+    new Set(sent.map((f) => day(new Date(f.quotes.at(-1)!.at)).slice(0, 7))),
+  ).sort();
   const stats = {
     "Évolution du CA signé": total(previous)
       ? pct(total(signed) - total(previous), total(previous))
@@ -125,6 +130,30 @@ export function Analytics({ files }: { files: FileData[] }) {
         ))}
       </div>
       <div className="panel stack">
+        <h2>Suivi par mois d’envoi</h2>
+        <small>
+          Dernière version par dossier sur la période choisie, selon le statut
+          actuel.
+        </small>
+        {months.length === 0 && <p>Aucun devis envoyé sur la période.</p>}
+        {months.map((m) => {
+          const list = sent.filter((f) =>
+            day(new Date(f.quotes.at(-1)!.at)).startsWith(m),
+          );
+          const won = list.filter((f) => f.status === "Signé");
+          return (
+            <p key={m}>
+              <strong>
+                {new Date(m + "-01T12:00Z").toLocaleDateString("fr-FR", {
+                  month: "long",
+                  year: "numeric",
+                })}
+              </strong>{" "}
+              · {list.length} devis · {won.length} signés (
+              {pct(won.length, list.length)}) · {money(total(won))} HT signés
+            </p>
+          );
+        })}
         <h2>Parcours commercial</h2>
         <ResponsiveContainer width="100%" height={230}>
           <BarChart data={counts}>
@@ -148,7 +177,8 @@ export function Analytics({ files }: { files: FileData[] }) {
                 list.filter((f) => f.status === "Signé").length,
                 list.length,
               )}{" "}
-              signés
+              signés · {money(total(list.filter((f) => f.status === "Signé")))}{" "}
+              HT
             </p>
           );
         })}

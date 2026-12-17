@@ -1,3 +1,4 @@
+import { OpenRouteService } from "@/modules/routing";
 import { vendors, families } from "@/modules/model";
 import { approval, authenticPrices } from "@/modules/approval";
 import { NextRequest, NextResponse } from "next/server";
@@ -159,6 +160,26 @@ export async function POST(req: NextRequest) {
           !absent(f.delegate, date)
         );
       switch (b.action) {
+        case "route": {
+          if (!process.env.ORS_API_KEY)
+            return fail(
+              "OpenRouteService non configuré. Saisissez le trajet manuellement.",
+              503,
+            );
+          try {
+            return NextResponse.json(
+              await new OpenRouteService(process.env.ORS_API_KEY).route(
+                current(state.history).adresse_depart,
+                f.address,
+              ),
+            );
+          } catch {
+            return fail(
+              "Itinéraire indisponible. Vérifiez les adresses ou saisissez le trajet.",
+              502,
+            );
+          }
+        }
         case "note":
           f.note = z.string().trim().min(1).max(2000).parse(b.text);
           event = "Relevé relu et enregistré";

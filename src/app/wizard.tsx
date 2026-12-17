@@ -57,6 +57,7 @@ export default function Wizard({
     [pdf, url] = useState(""),
     [working, wait] = useState(false),
     [at, date] = useState(0),
+    [routeInfo, describeRoute] = useState(""),
     [error, fail] = useState("");
   const params = desk.params,
     valid = form.safeParse(input),
@@ -418,7 +419,48 @@ export default function Wizard({
           {step === 2 && (
             <section className="panel stack">
               <h2>Depuis {params.adresse_depart}</h2>
-              <p>{f.address} · trajet saisi manuellement</p>
+              <p>{f.address}</p>
+              <small>
+                Le calcul transmet les deux adresses à OpenRouteService. Vous
+                pouvez aussi saisir directement le trajet aller.
+              </small>
+              <button
+                type="button"
+                disabled={working}
+                onClick={async () => {
+                  wait(true);
+                  fail("");
+                  try {
+                    const result = await api("route", { id: f.id });
+                    if (
+                      window.confirm(
+                        result.from +
+                          " → " +
+                          result.to +
+                          " · " +
+                          result.km.toLocaleString("fr-FR") +
+                          " km · " +
+                          result.minutes +
+                          " min. Utiliser cet itinéraire ?",
+                      )
+                    ) {
+                      update({ km: result.km, minutes: result.minutes });
+                      describeRoute(
+                        "OpenRouteService · " + result.from + " → " + result.to,
+                      );
+                    }
+                  } catch (e) {
+                    fail(
+                      e instanceof Error ? e.message : "Trajet indisponible",
+                    );
+                  } finally {
+                    wait(false);
+                  }
+                }}
+              >
+                Calculer avec OpenRouteService
+              </button>
+              <small>{routeInfo || "Trajet manuel"}</small>
               <div className="cols">
                 {(
                   [
@@ -433,7 +475,10 @@ export default function Wizard({
                     <input
                       type="number"
                       value={input[k] ?? 0}
-                      onChange={(e) => update({ [k]: +e.target.value })}
+                      onChange={(e) => {
+                        if (k === "minutes" || k === "km") describeRoute("");
+                        update({ [k]: +e.target.value });
+                      }}
                     />
                   </label>
                 ))}
@@ -524,8 +569,9 @@ export default function Wizard({
               ))}
               <details>
                 <summary>Sources consultées</summary>ProDevis simulé ·{" "}
-                {input.lines.map((l) => l.ref).join(", ")} · trajet manuel ·
-                taux horaire {params.taux_horaire} €
+                {input.lines.map((l) => l.ref).join(", ")} ·{" "}
+                {routeInfo || "trajet manuel"} · taux horaire{" "}
+                {params.taux_horaire} €
               </details>
               <button
                 onClick={() => {

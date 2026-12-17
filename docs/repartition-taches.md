@@ -1,6 +1,6 @@
 # Répartition pédagogique et traçabilité
 
-Les noms indiquent la responsabilité prévue. Les modifications ont été générées avec Codex sous le compte Git configuré de Chantal. Les autres contributeurs ne sont pas déclarés auteurs de ces commits. Seul le compte de Chantal a été affecté avec certitude. Examiner la [PR 41](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/pull/41) et git log --oneline pour les preuves. Les tickets demeurent ouverts pour la recette humaine.
+Les noms indiquent la responsabilité prévue. Les modifications ont été générées avec Codex sous le compte Git configuré de Chantal. Les autres contributeurs ne sont pas déclarés auteurs de ces commits. Comptes confirmés par Chantal et assignables sur GitHub — Maeva (maeva-ui), Stéphane (Killroy27), Harrold (harroldfree), Chantal (chantalnabiah-lang). Les comptes Steve-Landry-NONO et ludovictuekam9-hue existent mais GitHub ne permet pas encore de les assigner sur ce dépôt. Examiner la [PR 41](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/pull/41) et git log --oneline pour les preuves. Les états de validation figurent sur chaque ticket.
 
 | Ticket | Responsable prévu | Périmètre |
 |---|---|---|
@@ -22,13 +22,13 @@ Les noms indiquent la responsabilité prévue. Les modifications ont été gén�
 | [LUD-04](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/16) | Ludovic | Catalogue et alternatives |
 | [LUD-05](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/17) | Ludovic | Pseudonymisation et injections |
 | [LUD-06](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/18) | Ludovic | Quotas et métriques |
-| [ARR-01](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/19) | Arrold | Navigation responsive et design |
-| [ARR-02](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/20) | Arrold | Connexion, journée et dossiers |
-| [ARR-03](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/21) | Arrold | CRM, agenda et appels |
-| [ARR-04](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/22) | Arrold | Devis en six étapes |
-| [ARR-05](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/23) | Arrold | Contrôle, aperçu A4 et envoi |
-| [ARR-06](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/24) | Arrold | Fournisseurs, relances et administration |
-| [ARR-07](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/25) | Arrold | Recette mobile |
+| [ARR-01](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/19) | Harrold | Navigation responsive et design |
+| [ARR-02](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/20) | Harrold | Connexion, journée et dossiers |
+| [ARR-03](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/21) | Harrold | CRM, agenda et appels |
+| [ARR-04](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/22) | Harrold | Devis en six étapes |
+| [ARR-05](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/23) | Harrold | Contrôle, aperçu A4 et envoi |
+| [ARR-06](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/24) | Harrold | Fournisseurs, relances et administration |
+| [ARR-07](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/25) | Harrold | Recette mobile |
 | [STP-01](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/26) | Stéphane | Chiffrage déterministe |
 | [STP-02](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/27) | Stéphane | Pose, trajets et repas |
 | [STP-03](https://github.com/chantalnabiah-lang/SIJM-Atelier-Michel/issues/28) | Stéphane | Énergie, manutention et habillage |

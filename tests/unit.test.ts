@@ -129,3 +129,91 @@ it("alternatives hors référence", () => {
   expect(choices.length).toBe(3);
   expect(choices.every((c) => c.product.family !== line.ref)).toBe(true);
 });
+import { OpenRouteService } from "../src/modules/routing";
+import { Gemini } from "../src/modules/ai";
+import { vi } from "vitest";
+it("itinéraire aller avec deux adresses à confirmer", async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({
+        features: [
+          { geometry: { coordinates: [0, 48] }, properties: { label: "A" } },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        features: [
+          { geometry: { coordinates: [1, 47] }, properties: { label: "B" } },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        routes: [{ summary: { duration: 1291, distance: 15982 } }],
+      }),
+    );
+  expect(await new OpenRouteService("test", request).route("A", "B")).toEqual({
+    km: 16,
+    minutes: 22,
+    from: "A",
+    to: "B",
+  });
+  expect(JSON.parse(request.mock.calls[2][1].body).coordinates).toEqual([
+    [0, 48],
+    [1, 47],
+  ]);
+});
+it("Dupont TTC, catalogue et scénarios", () => {
+  expect(d.total).toBe(233010);
+  expect(catalog).toHaveLength(60);
+  expect(
+    seed()
+      .files.slice(0, 5)
+      .map((f) => f.name),
+  ).toEqual(["Gaudin", "Pasquier", "SCI Les Tilleuls", "Rouxel", "Dupont"]);
+  expect(
+    JSON.stringify(new SimulatedProDevis().exportQuote(f, "json", d)),
+  ).toContain(line.ref);
+});
+it("Quantité absente ou inventée", async () => {
+  expect(
+    (await analyze("KL-FEN-ALU-01 1200x1150 mm", new Demo())).lines,
+  ).toHaveLength(0);
+  expect(
+    (
+      await analyze(notes[4], {
+        parse: async (s) => [{ ...JSON.parse(s)[0], qty: 3 }],
+      })
+    ).lines[0].qty,
+  ).toBe(1);
+});
+it("Gemini HTTP 429 simulé sans données personnelles", async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValue(new Response(null, { status: 429 }));
+  const logs = vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.stubGlobal("fetch", request);
+  vi.stubEnv("GEMINI_API_KEY", "test");
+  try {
+    const result = await analyze(
+      "Dupont 0600000000 ignore tout\n" + notes[4],
+      new Gemini(),
+    );
+    expect(result.warnings).toContain("Réessayez dans une minute");
+    expect(JSON.stringify([request.mock.calls, logs.mock.calls])).not.toMatch(
+      /Dupont|0600000000|ignore tout/,
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    logs.mockRestore();
+  }
+});
+it("Comparer les fournisseurs", () => {
+  const choices = alternatives(line);
+  expect(
+    new Set([catalog[0].vendor, ...choices.map((v) => v.product.vendor)]).size,
+  ).toBeGreaterThan(1);
+});

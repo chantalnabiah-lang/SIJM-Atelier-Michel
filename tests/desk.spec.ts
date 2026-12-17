@@ -182,6 +182,25 @@ test("TVA réduite et preuve de prévisualisation", async ({ request: r }) => {
     data,
   });
   expect(preview.status()).toBe(200);
+  const legal = execFileSync("pdftotext", ["-", "-"], {
+    input: await preview.body(),
+    encoding: "utf8",
+  }).replace(/\s+/g, " ");
+  for (const mention of [
+    "SIRET",
+    "RGE",
+    "Médiateur",
+    "Garanties",
+    "14 jours",
+    "Formulaire de rétractation",
+    "Non compris",
+    "raccordements",
+    "Attestation de TVA réduite",
+    "Bon pour accord",
+    "Total TTC",
+  ])
+    expect(legal).toContain(mention);
+  expect(legal.match(/conserver les pièces remplacées/g)).toHaveLength(1);
   const proof = preview.headers()["x-approval"];
   expect((await post(r, "send", { ...data, proof })).status()).toBe(400);
   expect((await post(r, "send", { ...data, attest: true })).status()).toBe(400);
@@ -286,4 +305,34 @@ test("Absence, rendez-vous et classement des fournisseurs", async ({
   expect((await (await post(r, "read")).json()).priorities["Fenêtre"]).toEqual(
     rank.order,
   );
+});
+test("Appel conservé et CA signé rapproché des dossiers", async ({ page }) => {
+  const r = page.request;
+  await post(r, "login", { user: "Bruno", password: process.env.DEMO_BRUNO });
+  expect(
+    (await post(r, "call", { id: 4, text: "Rappel pour le relevé" })).ok(),
+  ).toBeTruthy();
+  await page.goto("/");
+  const { files, user } = (await (await post(r, "read")).json()) as {
+    files: import("../src/modules/model").FileData[];
+    user: string;
+  };
+  expect(user).toBe("Bruno");
+  expect(files.find((f) => f.id === 4)?.log[0]).toContain(
+    "Rappel pour le relevé",
+  );
+  const total = files
+    .filter(
+      (f) =>
+        f.status === "Signé" &&
+        f.quotes.length &&
+        f.quotes.at(-1)!.at >= Date.now() - 90 * 86400000,
+    )
+    .reduce((n, f) => n + f.quotes.at(-1)!.result.ht, 0);
+  const { money } = await import("../src/modules/pricing");
+  await page.getByText("Performances", { exact: true }).first().click();
+  await expect(
+    page.getByText("CA signé HT", { exact: true }).locator("..").locator("h2"),
+  ).toHaveText(money(total));
+  await expect(page.getByText("Suivi par mois d’envoi")).toBeVisible();
 });

@@ -22,3 +22,7 @@ on u.email=v.email;
 ## Audio en hébergement
 
 Définir ONNXRUNTIME_NODE_INSTALL_CUDA=skip pour l’installation npm. Ne pas embarquer .voix dans Vercel. Sur Vercel, le navigateur utilise Whisper Tiny quantifié via WebAssembly. Le premier usage dépend du téléchargement des poids Hugging Face et du moteur WASM. Vérifier cette étape sur le réseau cible, les ressources mémoire du téléphone, la permission micro en HTTPS et la transcription du fichier de test avant démonstration. La validation locale de Whisper Small sous Python ne couvre pas ce chemin. En cas d’indisponibilité, saisir manuellement le relevé.
+
+## Calcul d’itinéraire
+
+Configurer ORS_API_KEY côté serveur uniquement. Dans l’étape du trajet, le bouton de calcul transmet les adresses de départ et de destination à OpenRouteService. Utiliser uniquement des adresses fictives pour la démonstration. Vérifier les deux libellés proposés avant de confirmer. Les durées sont arrondies à la minute supérieure et la distance au dixième de kilomètre supérieur. En cas d’échec, saisir le trajet aller. La recette automatisée simule le géocodage et le trajet.
