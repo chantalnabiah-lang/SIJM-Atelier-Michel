@@ -1,0 +1,91 @@
+import { createClient } from "@supabase/supabase-js";
+import { DatabaseSync } from "node:sqlite";
+import { createHmac, timingSafeEqual } from "node:crypto";
+export const cloud = () => {
+  const url = process.env.SUPABASE_URL,
+    key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (url && key)
+    return createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  if (process.env.VERCEL || url || key)
+    throw Error("Configuration Supabase incomplète");
+};
+export function equal(a: string, b?: string) {
+  return (
+    !!b &&
+    Buffer.byteLength(a) === Buffer.byteLength(b) &&
+    timingSafeEqual(Buffer.from(a), Buffer.from(b))
+  );
+}
+export function sign(value: string) {
+  const key = process.env.SESSION_SECRET;
+  if (!key || key.length < 32) throw Error("Session non configurée");
+  return createHmac("sha256", key).update(value).digest("hex");
+}
+export async function authenticate(agent: string, password: string) {
+  const db = cloud();
+  if (!db) return equal(password, process.env.DEMO_PASSWORD);
+  const email = agent === "Anaïs" ? "anais" : agent.toLowerCase();
+  const { data } = await db.auth.signInWithPassword({
+    email: email + "@michel.example.com",
+    password,
+  });
+  if (!data.user) return false;
+  const profile = await db
+    .from("profiles")
+    .select("agent")
+    .eq("id", data.user.id)
+    .single();
+  return profile.data?.agent === agent;
+}
+export async function open<T>(seed: () => T) {
+  const db = cloud();
+  if (db) {
+    const table = () => db.from("workspace_state");
+    let r = await table().select().eq("id", 1).maybeSingle();
+    if (r.error) throw r.error;
+    if (!r.data)
+      r = await table().insert({ id: 1, payload: seed() }).select().single();
+    if (r.error) throw r.error;
+    const { revision, payload } = r.data;
+    return {
+      state: payload as T,
+      save: async () => {
+        const result = await table()
+          .update({ revision: revision + 1, payload })
+          .eq("id", 1)
+          .eq("revision", revision)
+          .select("id")
+          .single();
+        if (result.error) throw Error("Conflit de version");
+      },
+    };
+  }
+  const sql = new DatabaseSync(process.env.DB_FILE || "michel.sqlite");
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY, rev INTEGER, data TEXT)",
+  );
+  sql
+    .prepare("INSERT OR IGNORE INTO state VALUES(1,0,?)")
+    .run(JSON.stringify(seed()));
+  const { rev, data } = sql.prepare("SELECT * FROM state").get()!;
+  sql.close();
+  const state: T = JSON.parse(String(data));
+  return {
+    state,
+    save: async () => {
+      const conn = new DatabaseSync(process.env.DB_FILE || "michel.sqlite");
+      try {
+        if (
+          !conn
+            .prepare("UPDATE state SET data=?,rev=rev+1 WHERE rev=?")
+            .run(JSON.stringify(state), rev).changes
+        )
+          throw Error("Conflit de version");
+      } finally {
+        conn.close();
+      }
+    },
+  };
+}
