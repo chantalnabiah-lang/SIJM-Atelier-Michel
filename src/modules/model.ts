@@ -28,6 +28,7 @@ export function numberOf(q: Quote) {
   );
 }
 export type Quote = {
+  creationMs?: number;
   params: Params;
   origin?: number;
   address: string;
@@ -50,6 +51,7 @@ export type FileData = {
   draft?: Form;
   supplier?: string;
   absorbed?: number;
+  confirmedAt?: number;
   name: string;
   contact: string;
   owner: string;
@@ -170,13 +172,16 @@ export const jobs = [
   "errors",
 ];
 export function run(state: State, job: string, now = new Date()) {
-  const key = day(now) + " " + job;
+  const key =
+    (job === "parameters-review" ? day(now).slice(0, 7) : day(now)) + " " + job;
   if (!jobs.includes(job) || state.jobs.includes(key)) return false;
   state.jobs.push(key);
   let count = 0;
   for (const f of state.files) {
     const q = f.quotes.at(-1),
-      age = q ? (+now - q.at) / 86400000 : 0;
+      age = q
+        ? (Date.parse(day(now)) - Date.parse(day(new Date(q.at)))) / 86400000
+        : 0;
     if (
       job === "expire-quotes" &&
       q &&
@@ -195,15 +200,35 @@ export function run(state: State, job: string, now = new Date()) {
       (job === "supplier-confirmations" && f.supplier === "Prix à confirmer")
     ) {
       if (job === "follow-ups") f.status = "Relancé";
-      f.log.unshift(key);
+      f.log.unshift(
+        day(now) +
+          " · " +
+          ({
+            "follow-ups": "Relance à effectuer",
+            "morning-brief": "Visite du jour",
+            "supplier-confirmations": "Confirmation attendue",
+          }[job] ?? job),
+      );
       count++;
     }
   }
   state.alerts.unshift(
-    key +
+    day(now) +
+      " · " +
+      ({
+        "morning-brief": "Brief du matin",
+        "follow-ups": "Relances",
+        "supplier-confirmations": "Confirmations",
+        "expire-quotes": "Expirations",
+        "parameters-review": "Paramètres",
+        errors: "Contrôles",
+      }[job] ?? job) +
       " · " +
       (job === "parameters-review"
-        ? "Vérifier tarifs et accords"
+        ? "Revoir les fournisseurs préférés et les accords" +
+          (["01", "07"].includes(day(now).slice(5, 7))
+            ? " · vérifier la surcharge énergétique"
+            : "")
         : job === "errors"
           ? state.files.filter((f) => !f.contact).length + " contacts manquants"
           : count + " dossier(s)"),

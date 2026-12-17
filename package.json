@@ -33,6 +33,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit.test.ts",
     "e2e": "playwright test",
-    "demo": "node demo.mjs"
+    "demo": "node demo.mjs",
+    "dbtest": "node tests/database.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
   }
 }

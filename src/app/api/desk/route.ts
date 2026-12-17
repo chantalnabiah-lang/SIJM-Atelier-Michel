@@ -58,6 +58,12 @@ export async function POST(req: NextRequest) {
     if (b.action === "params") {
       if (!admin) return fail("Administration requise", 403);
       const params = { ...defaults, ...b.params };
+      if (
+        ![2, 3].includes(params.poseurs_par_vehicule) ||
+        !Number.isInteger(params.validite_devis_jours) ||
+        !Number.isInteger(params.vehicule_materiel_lourd)
+      )
+        return fail("Vérifiez les places, les véhicules et la validité");
       for (const [k, v] of Object.entries(defaults)) {
         const a = params[k];
         if (typeof v === "number" || v === null) {
@@ -68,6 +74,16 @@ export async function POST(req: NextRequest) {
             return fail("Valeur invalide");
         } else if (typeof v === "boolean") {
           if (typeof a !== "boolean") return fail("Option invalide");
+        } else if (k === "adresse_depart") {
+          short.parse(a);
+        } else if (k === "heure_rappel_matin") {
+          z.string()
+            .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+            .parse(a);
+        } else if (k === "relances_jours") {
+          z.array(z.number().int().positive().lt(params.validite_devis_jours))
+            .nonempty()
+            .parse(a);
         } else if (JSON.stringify(a) !== JSON.stringify(v))
           return fail("Champ fixe");
       }
@@ -156,6 +172,12 @@ export async function POST(req: NextRequest) {
           )
             return fail("Contrôle ou validation manquante");
           const q = {
+            creationMs:
+              typeof b.started === "number" &&
+              b.started < b.at &&
+              b.at - b.started < 86400000
+                ? b.at - b.started
+                : undefined,
             input,
             result,
             params,
@@ -215,6 +237,7 @@ export async function POST(req: NextRequest) {
           });
           const result = price(input, last.params);
           if (result.pending) return fail("Prix manquant");
+          f.confirmedAt = Date.now();
           const delta = result.ht - last.result.ht;
           const decision = revision(
             last.result.total,

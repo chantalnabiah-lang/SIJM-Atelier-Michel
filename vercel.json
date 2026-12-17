@@ -1,8 +1,8 @@
 {
   "regions": ["cdg1"],
   "crons": [
-    { "path": "/api/jobs/morning-brief", "schedule": "0 6 * * *" },
-    { "path": "/api/jobs/follow-ups", "schedule": "0 7 * * *" },
+    { "path": "/api/jobs/morning-brief", "schedule": "30 7 * * *" },
+    { "path": "/api/jobs/follow-ups", "schedule": "0 6 * * *" },
     { "path": "/api/jobs/expire-quotes", "schedule": "0 8 * * *" },
     { "path": "/api/jobs/supplier-confirmations", "schedule": "0 9 * * *" },
     { "path": "/api/jobs/parameters-review", "schedule": "0 10 * * *" },

@@ -42,4 +42,19 @@ create index on chantiers(client);
 create index on devis(chantier);
 insert into storage.buckets(id,name,public) values('releves','releves',false) on conflict do nothing;
 create policy pieces on storage.objects for select to authenticated using(bucket_id='releves' and exists(select from profiles where id=auth.uid()));
+
+-- Le serveur écrit le nouvel état et les paramètres dans la même transaction.
+create function public.index_parametres() returns trigger language plpgsql set search_path=public as $$
+declare changement jsonb;
+begin
+ if new.payload->'history' is distinct from old.payload->'history' then
+ changement := new.payload->'history'->-1;
+ insert into parametres(cle,valeur,unite,libelle,aide,effet,created_by)
+ select p.cle,changement->'params'->p.cle,p.unite,p.libelle,p.aide,(changement->>'date')::date,(select id from profiles where agent=changement->>'by')
+ from (select distinct on(cle) * from parametres order by cle,effet desc) p
+ on conflict(cle,effet) do update set valeur=excluded.valeur,updated_at=now(),created_by=excluded.created_by;
+ end if;
+ return new;
+end $$;
+create trigger historiser after update on workspace_state for each row execute function public.index_parametres();
 commit;

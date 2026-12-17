@@ -47,14 +47,34 @@ export async function authenticate(agent: string, password: string) {
     .single();
   return profile.data?.agent === agent;
 }
-export async function open<T>(seed: () => T) {
+export async function open<T extends import("./model").State>(seed: () => T) {
   const db = cloud();
   if (db) {
     const table = () => db.from("workspace_state");
     let r = await table().select().eq("id", 1).maybeSingle();
     if (r.error) throw r.error;
-    if (!r.data)
-      r = await table().insert({ id: 1, payload: seed() }).select().single();
+    if (!r.data) {
+      const payload = seed();
+      const rows = await db
+        .from("parametres")
+        .select("cle,effet,valeur")
+        .order("effet");
+      if (rows.error || !rows.data.length) throw Error("Paramètres absents");
+      const { defaults } = await import("./pricing");
+      const params = { ...defaults };
+      for (const row of rows.data) {
+        Object.assign(params, { [row.cle]: row.valeur });
+        const last = payload.history.at(-1);
+        if (last && last.date === row.effet) last.params = { ...params };
+        else
+          payload.history.push({
+            date: row.effet,
+            params: { ...params },
+            by: "Initialisation",
+          });
+      }
+      r = await table().insert({ id: 1, payload }).select().single();
+    }
     if (r.error) throw r.error;
     const { revision, payload } = r.data;
     return {

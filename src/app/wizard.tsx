@@ -75,7 +75,8 @@ export default function Wizard({
     advance(n);
     window.scrollTo(0, 0);
   }
-  const data = { input, notes: note, version: f.quotes.length };
+  const [started] = useState(() => Date.now());
+  const data = { started, input, notes: note, version: f.quotes.length };
   async function next() {
     wait(true);
     fail("");

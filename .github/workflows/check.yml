@@ -13,6 +13,6 @@ jobs:
           cache: npm
       - run: node check-secrets.mjs
       - run: npm ci
-      - run: npm run lint && npm run typecheck && npm test && npm run build
+      - run: npm run lint && npm run typecheck && npm test && npm run dbtest && npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e

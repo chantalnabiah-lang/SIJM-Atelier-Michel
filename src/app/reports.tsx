@@ -8,7 +8,7 @@ import {
 } from "recharts";
 import { useState } from "react";
 import { FileData, day, agents } from "@/modules/model";
-import { money, get } from "@/modules/pricing";
+import { money, get, defaults } from "@/modules/pricing";
 import table from "@/modules/pricing/parametres.json";
 import type { Desk, Action } from "./home";
 import { Button } from "@/components/ui/button";
@@ -32,12 +32,47 @@ export function Analytics({ files }: { files: FileData[] }) {
       name: "Relancés",
       n: sent.filter(
         (f) =>
-          f.log.some((l) => l.includes("follow-ups")) || f.status === "Relancé",
+          f.log.some((l) => l.includes("Relance à effectuer")) ||
+          f.status === "Relancé",
       ).length,
     },
     { name: "Signés", n: signed.length },
   ];
+  const durations = sent.flatMap((f) =>
+    f.quotes
+      .filter((q) => q.creationMs && now - q.at <= period * 86400000)
+      .map((q) => q.creationMs!),
+  );
+  const confirmed = sent.filter((f) => f.confirmedAt);
+  const previous = files.filter((f) => {
+    const q = f.quotes.at(-1);
+    return (
+      q &&
+      now - q.at > period * 86400000 &&
+      now - q.at <= 2 * period * 86400000 &&
+      f.status === "Signé"
+    );
+  });
   const stats = {
+    "Évolution du CA signé": total(previous)
+      ? pct(total(signed) - total(previous), total(previous))
+      : "Sans historique",
+    "Réponse fournisseur": confirmed.length
+      ? Math.round(
+          confirmed.reduce(
+            (n, f) =>
+              n +
+              Math.max(
+                0,
+                f.confirmedAt! -
+                  f.quotes.filter((q) => q.result.pending).at(-1)!.at,
+              ),
+            0,
+          ) /
+            confirmed.length /
+            86400000,
+        ) + " j"
+      : "Non mesurée",
     "CA signé HT": money(total(signed)),
     "En attente HT": money(total(waiting)),
     Transformation: pct(signed.length, sent.length),
@@ -60,7 +95,13 @@ export function Analytics({ files }: { files: FileData[] }) {
     Expirés: sent.filter((f) => f.status === "Expiré").length,
     "Prix à confirmer": sent.filter((f) => f.supplier === "Prix à confirmer")
       .length,
-    "Création · référence 75 min": "Non mesurée",
+    "Session · référence 75 min": durations.length
+      ? (
+          durations.reduce((a, b) => a + b, 0) /
+          60000 /
+          durations.length
+        ).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " min"
+      : "Non mesurée",
   };
   return (
     <>
@@ -124,6 +165,10 @@ export function Analytics({ files }: { files: FileData[] }) {
 }
 export function Admin({ desk, act }: { desk: Desk; act: Action }) {
   const [p, set] = useState(desk.params);
+  const labels =
+    "Taux horaire|Durée quotidienne par poseur|Pas d’arrondi de la durée|Adresse de départ|Franchise par trajet|Coût par kilomètre|Poseurs par véhicule|Véhicule supplémentaire pour matériel lourd|Seuil de grand déplacement|Restauration par heure|Inclure le trajet dans les repas|Surcharge énergétique|Étage sans ascenseur|Centre-ville|Plafond des majorations|Dépose suggérée|Location de grue|Échafaudage|Nacelle|Robot ventouse|Habillage par mètre|Habillage par ouvrage|Heures par mètre|Tolérance par côté|Majoration sur mesure|Seuil de révision|Plafond d’absorption|Validité du devis|Jours des relances|Heure de rappel|Revue des fournisseurs|Taux de TVA".split(
+      "|",
+    );
   return (
     <form
       className="stack"
@@ -142,13 +187,13 @@ export function Admin({ desk, act }: { desk: Desk; act: Action }) {
             <div className="cols">
               {(Object.keys(table) as Array<keyof typeof table>)
                 .filter(
-                  (_, j) => j >= [0, 3, 11, 23][i] && j < [3, 11, 23, 32][i],
+                  (_, j) => j >= [0, 3, 11, 24][i] && j < [3, 11, 24, 32][i],
                 )
                 .map((k) => {
                   const v = p[k];
                   return (
                     <label key={k}>
-                      {k.replaceAll("_", " ")} {table[k].unit}
+                      {labels[Object.keys(table).indexOf(k)]} {table[k].unit}
                       {typeof v === "boolean" ? (
                         <input
                           type="checkbox"
@@ -169,10 +214,56 @@ export function Admin({ desk, act }: { desk: Desk; act: Action }) {
                             })
                           }
                         />
+                      ) : k === "adresse_depart" ||
+                        k === "heure_rappel_matin" ? (
+                        <input
+                          type={k === "heure_rappel_matin" ? "time" : "text"}
+                          required
+                          value={String(v)}
+                          onChange={(e) => set({ ...p, [k]: e.target.value })}
+                        />
+                      ) : k === "relances_jours" ? (
+                        <input
+                          defaultValue={String(v)}
+                          onChange={(e) =>
+                            set({
+                              ...p,
+                              relances_jours: e.target.value
+                                .split(",")
+                                .map(Number),
+                            })
+                          }
+                        />
                       ) : (
-                        <p>{String(v)}</p>
+                        <p>
+                          {Array.isArray(v)
+                            ? v
+                                .map((t) => t.toLocaleString("fr-FR"))
+                                .join(" · ")
+                            : String(v)}
+                        </p>
                       )}
-                      <small>{table[k].help}</small>
+                      <small className="block font-normal">
+                        {table[k].help}
+                      </small>
+                      <small className="block font-normal">
+                        {(() => {
+                          const last = desk.history
+                            .filter(
+                              (h, i) =>
+                                JSON.stringify(h.params[k]) !==
+                                JSON.stringify(
+                                  (desk.history[i - 1]?.params ?? defaults)[
+                                    k as keyof typeof h.params
+                                  ],
+                                ),
+                            )
+                            .at(-1);
+                          return last
+                            ? last.by + " · " + last.date
+                            : "Démonstration · 01/01/2026";
+                        })()}
+                      </small>
                     </label>
                   );
                 })}
