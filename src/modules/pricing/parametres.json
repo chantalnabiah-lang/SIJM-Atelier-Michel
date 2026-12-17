@@ -140,12 +140,7 @@
     "help": "Règle de calcul à la date du devis"
   },
   "relances_jours": {
-    "value": [
-      3,
-      7,
-      14,
-      25
-    ],
+    "value": [3, 7, 14, 25],
     "unit": "jours après envoi",
     "help": "Règle de calcul à la date du devis"
   },
@@ -160,11 +155,7 @@
     "help": "Règle de calcul à la date du devis"
   },
   "tva_taux": {
-    "value": [
-      5.5,
-      10,
-      20
-    ],
+    "value": [5.5, 10, 20],
     "unit": "%",
     "help": "Règle de calcul à la date du devis"
   }
