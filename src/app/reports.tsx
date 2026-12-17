@@ -10,7 +10,7 @@ import { useState } from "react";
 import { FileData, day, agents } from "@/modules/model";
 import { money, get } from "@/modules/pricing";
 import table from "@/modules/pricing/parametres.json";
-import type { Desk, Action } from "./page";
+import type { Desk, Action } from "./home";
 import { Button } from "@/components/ui/button";
 export function Analytics({ files }: { files: FileData[] }) {
   const [period, choose] = useState(90);
