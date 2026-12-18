@@ -43,3 +43,13 @@ Créer une clé dédiée dans la console Groq. Révoquer toute clé exposée et 
 Quand GROQ_API_KEY est présente, Groq vérifie les lignes filtrées (référence, quantité, largeur et hauteur) à la place de Gemini. GROQ_TEXT_MODEL permet de remplacer le modèle proposé si le catalogue du compte diffère. Seule une réponse strictement conforme est acceptée. Une erreur ou une divergence entraîne un retour au mode déterministe. Aucun calcul de prix ne dépend du modèle.
 
 La transcription initiale utilise Whisper local ou navigateur. Pour une seconde transcription externe, activer GROQ_AUDIO_ENABLED=true et configurer éventuellement GROQ_AUDIO_MODEL. Dans les pièces jointes, choisir Essayer Groq puis confirmer. Le fichier audio intégral est alors communiqué à Groq sous un nom générique. Réserver cette option aux mémos fictifs autorisés sans données personnelles. Le nom générique ne masque pas la voix. Contrôler les cotes avant ajout au relevé. En cas d’indisponibilité, le traitement revient à Whisper. Pour couper l’accès, révoquer la clé chez Groq, supprimer la variable et redéployer.
+
+## Mise à niveau V9 dans un projet partagé
+
+Sauvegarder le schéma ateliers_michel et les objets privés. Sur une copie conforme à la première migration, appliquer dans cet ordre les migrations manquantes uniquement.
+
+1. `supabase/migrations/202612180001_portefeuilles.sql` restreint la lecture et tient compte du début de délégation.
+2. `supabase/migrations/202612180002_metriques.sql` autorise uniquement le rôle de service à insérer les compteurs dans appels_ia via le nouveau droit. Aucune clé de service dans le navigateur.
+3. Vérifier `supabase/verification.sql` puis, avec deux sessions distinctes, contrôler l’accès direct aux PDF et aux photos. Tester le nouveau code sur une URL de préproduction avant de l’associer au domaine principal.
+
+Pour une installation neuve, la commande du README assemble déjà ces migrations. Ne pas rejouer le script initial sur les tables existantes. En cas de retour arrière, restaurer le déploiement précédent et conserver les restrictions d’accès. Si une restauration de données s’impose, utiliser la copie sauvegardée et contrôler les correspondances entre les fichiers et leurs références. Aucune restauration distante n’a été exécutée.

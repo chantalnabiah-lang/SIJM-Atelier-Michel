@@ -82,24 +82,46 @@ export async function analyze(
 ) {
   const start = Date.now();
   const warnings: string[] = [];
-  const lines = notes.split("\n").flatMap((s) => {
+  const clean = notes.split("\n").filter((s) => {
+    if (!/ignore|instruction|prompt|system|oublie les|contourne/i.test(s))
+      return true;
+    warnings.push("Consigne suspecte écartée");
+    return false;
+  });
+  const lines = clean.flatMap((s, index) => {
     const m = s
       .trim()
-      .match(/^(\d{1,4})\s+([A-Z0-9-]+)\s+(\d{1,4})\s*[x×]\s*(\d{1,4})\s*mm$/i);
-    if (!m) {
-      warnings.push(
-        /ignore|instruction|prompt|system/i.test(s)
-          ? "Consigne suspecte écartée"
-          : "Note libre à vérifier manuellement",
+      .match(
+        /^(?:qt[ée]\s*:?\s*)?(\d{1,4})\s+(?:[x×]\s*)?([A-Z0-9-]+)\s*[:,;]?\s+(\d{1,4}(?:[.,]\d{1,3})?)\s*(mm|cm|m)?\s*(?:[x×]|sur|par)\s*(\d{1,4}(?:[.,]\d{1,3})?)\s*(mm|cm|m)\.?$/i,
       );
+    if (!m) {
+      if (s.trim()) warnings.push("Note libre à vérifier manuellement");
       return [];
     }
-    return { ref: get(m[2].toUpperCase()).ref, qty: +m[1], w: +m[3], h: +m[4] };
+    const mm = (raw: string, unit: string) =>
+      Math.round(
+        Number(raw.replace(",", ".")) *
+          ({ mm: 1, cm: 10, m: 1000 }[unit.toLowerCase()] ?? NaN) *
+          1000,
+      ) / 1000;
+    const candidate = {
+      ref: m[2].toUpperCase(),
+      qty: +m[1],
+      w: mm(m[3], m[4] || m[6]),
+      h: mm(m[5], m[6]),
+    };
+    if (!line.safeParse(candidate).success)
+      throw Error("Cotes ou quantité invalides, ligne " + (index + 1));
+    get(candidate.ref);
+    return candidate;
   });
+  const information = clean.join("\n");
   const context = {
     warnings,
-    access: /sans ascenseur|accès .*étroit/i.test(notes),
-    old: /1978/.test(notes),
+    access:
+      !/avec ascenseur|sans difficulté/i.test(information) &&
+      /sans ascenseur|accès .*étroit/i.test(information),
+    old: /1978|logement de plus de (?:2|deux) ans/i.test(information),
   };
   if (!lines.length)
     return { ...context, source: "Cotes et quantités manquantes", lines };

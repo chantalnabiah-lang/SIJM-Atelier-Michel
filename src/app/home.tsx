@@ -69,9 +69,6 @@ const tabs = [
   "Équipe",
 ];
 const icons = [
-  Bell,
-  Search,
-  MapPin,
   PanelsTopLeft,
   FolderOpen,
   CalendarDays,
@@ -356,7 +353,13 @@ export default function Home({ demo = false }: { demo?: boolean }) {
       </button>
     );
   }
-  const next = today[0],
+  const nowParis = new Date().toLocaleTimeString("fr-FR", {
+    timeZone: "Europe/Paris",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const next =
+      today.find((file) => (file.time ?? "09:00") >= nowParis) ?? today.at(-1),
     sent = mine.filter((f) => f.quotes.length),
     won = sent.filter((f) => f.status === "Signé");
   const net = (list: FileData[]) =>
@@ -517,7 +520,10 @@ export default function Home({ demo = false }: { demo?: boolean }) {
                     <section className="panel hero stack">
                       <small className="eyebrow">
                         {next
-                          ? "● PROCHAINE VISITE · " + (next.time ?? "09:00")
+                          ? ((next.time ?? "09:00") < nowParis
+                              ? "● DERNIÈRE VISITE · "
+                              : "● PROCHAINE VISITE · ") +
+                            (next.time ?? "09:00")
                           : "AGENDA"}
                       </small>
                       <h2>{next?.name ?? "Aucune visite"}</h2>
@@ -575,7 +581,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
                       <button onClick={() => go(2)}>
                         <CalendarDays />
                         <span>
-                          Prochaine visite
+                          Visite du jour
                           <small>{next?.name ?? "Voir l’agenda"}</small>
                         </span>
                         <ChevronRight />

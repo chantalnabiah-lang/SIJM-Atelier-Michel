@@ -89,10 +89,17 @@ export default function Wizard({
         info([a.source, ...new Set(a.warnings)].join(" · "));
         if (!a.lines.length)
           throw Error("Compléter les cotes, la référence et la quantité.");
-        if (f.id === 5) {
+        if (f.id === 5 && note.trim() === notes[4].trim()) {
           a.lines[0].pose = 7;
           a.lines[0].depose = 1.8;
         }
+        if (
+          input.lines.length &&
+          !confirm(
+            "Remplacer les ouvrages déjà saisis par le nouveau relevé ? Les prix confirmés et illustrations devront être revérifiés.",
+          )
+        )
+          return;
         update({ lines: a.lines, access: a.access, old: a.old });
       }
       if (step === 4) {
@@ -245,6 +252,7 @@ export default function Wizard({
                       onChange={(e) =>
                         patch(i, {
                           ref: e.target.value,
+                          depose: undefined,
                           pose: undefined,
                           feasible: undefined,
                           confirmed: undefined,
@@ -419,20 +427,32 @@ export default function Wizard({
                         ).map((v) => {
                           const lost =
                             (l.tax ?? input.tax) === 5.5 && v.product.uw > 1.3;
+                          const candidate = {
+                            ...l,
+                            ref: v.product.ref,
+                            feasible: undefined,
+                            confirmed: undefined,
+                            estimate: undefined,
+                            pose: undefined,
+                            depose: undefined,
+                            tax: lost ? 10 : l.tax,
+                          };
+                          const projected = r
+                            ? price(
+                                {
+                                  ...input,
+                                  lines: input.lines.map((current, index) =>
+                                    index === i ? candidate : current,
+                                  ),
+                                },
+                                params,
+                              )
+                            : null;
                           return (
                             <button
                               className="entry"
                               key={v.product.ref}
-                              onClick={() =>
-                                patch(i, {
-                                  ref: v.product.ref,
-                                  feasible: undefined,
-                                  confirmed: undefined,
-                                  estimate: undefined,
-                                  pose: undefined,
-                                  tax: lost ? 10 : l.tax,
-                                })
-                              }
+                              onClick={() => patch(i, candidate)}
                             >
                               <span>
                                 {v.product.name} · {v.product.vendor} ·{" "}
@@ -454,6 +474,26 @@ export default function Wizard({
                                   · Uw {v.product.uw.toLocaleString("fr-FR")} ·
                                   Sw {v.product.sw.toLocaleString("fr-FR")}
                                 </small>
+                                <small>
+                                  Écart Uw{" "}
+                                  {(v.product.uw - d.product.uw).toLocaleString(
+                                    "fr-FR",
+                                    { signDisplay: "exceptZero" },
+                                  )}{" "}
+                                  · Sw{" "}
+                                  {(v.product.sw - d.product.sw).toLocaleString(
+                                    "fr-FR",
+                                    { signDisplay: "exceptZero" },
+                                  )}
+                                </small>
+                                {projected && (
+                                  <small>
+                                    Devis projeté {money(projected.total)} TTC ·{" "}
+                                    {v.custom
+                                      ? "faisabilité à vérifier"
+                                      : "confirmer matériau et ouverture"}
+                                  </small>
+                                )}
                                 {lost && (
                                   <span className="error">
                                     Perte du taux réduit à 5,5 % · passage à 10
