@@ -65,6 +65,7 @@ export type FileData = {
   note?: string;
   draft?: Form;
   supplier?: string;
+  supplierResponses?: Record<number, Form>;
   absorbed?: number;
   confirmedAt?: number;
   name: string;

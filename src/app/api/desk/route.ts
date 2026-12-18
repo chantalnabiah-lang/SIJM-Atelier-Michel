@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { events, agents, allowed, seed, day, current } from "@/modules/model";
 import { open, sign, equal, authenticate } from "@/modules/store";
 import { analyze } from "@/modules/ai";
-import { form, price, revision, defaults } from "@/modules/pricing";
+import { dimension, form, price, revision, defaults } from "@/modules/pricing";
 import { z } from "zod";
 const fail = (error: string, status = 400) =>
   NextResponse.json({ error }, { status });
@@ -308,7 +308,9 @@ export async function POST(req: NextRequest) {
           if (
             b.version !== f.quotes.length ||
             ["Signé", "Refusé"].includes(f.status) ||
-            (f.supplier === "Prix à confirmer" && last?.result.pending)
+            (f.supplier === "Prix à confirmer" &&
+              !f.draft &&
+              last?.result.pending)
           )
             return fail("Version indisponible", 409);
           const input = form.parse(b.input),
@@ -324,6 +326,7 @@ export async function POST(req: NextRequest) {
               f.supplier = "Prix à confirmer";
               f.requestedAt ??= Date.now();
             } else if (!last) delete f.supplier;
+            else if (f.supplier === "Prix à confirmer") f.supplier = "Confirmé";
             break;
           }
           if (
@@ -373,43 +376,58 @@ export async function POST(req: NextRequest) {
             (result.pending ? " · prix indicatif validé" : "");
           break;
         }
-        case "confirmDraft": {
-          if (
-            !f.draft ||
-            f.supplier !== "Prix à confirmer" ||
-            last?.result.pending
-          )
-            return fail("Aucune demande");
-          const input = form.parse({
-            ...f.draft,
-            lines: f.draft.lines.map((l, i) => ({
-              ...l,
-              confirmed: b.prices[i] ?? l.confirmed,
-            })),
-          });
-          if (price(input, current(state.history)).pending)
-            return fail("Prix manquant");
-          f.draft = input;
-          f.supplier = "Confirmé";
-          event = "Prix confirmés sur brouillon";
-          break;
-        }
+        case "confirmDraft":
         case "confirm": {
+          const sent = b.action === "confirm";
           if (
-            !last ||
-            !last.result.pending ||
-            f.supplier !== "Prix à confirmer"
+            f.supplier !== "Prix à confirmer" ||
+            sent !== (!f.draft && !!last?.result.pending) ||
+            b.version !== f.quotes.length
           )
-            return fail("Confirmation indisponible");
+            return fail("Demande périmée, rechargez le dossier", 409);
+          const source =
+            sent && last
+              ? (f.supplierResponses?.[last.version] ?? last.input)
+              : f.draft;
+          if (!source || JSON.stringify(source.lines) !== b.snapshot)
+            return fail("Les lignes ont changé, rechargez le dossier", 409);
+          const params = sent && last ? last.params : current(state.history);
+          const prices = z
+            .array(z.number().int().positive().nullable())
+            .length(source.lines.length)
+            .parse(b.prices);
+          const updates: string[] = [];
           const input = form.parse({
-            ...last.input,
-            lines: last.input.lines.map((l, i) => ({
-              ...l,
-              confirmed: b.prices[i] ?? undefined,
-            })),
+            ...source,
+            lines: source.lines.map((l, i) => {
+              const amount = prices[i];
+              if (amount === null) return l;
+              const d = dimension(l, params);
+              if (!d.custom || l.confirmed)
+                throw new Error("Ligne non modifiable");
+              updates.push(
+                d.product.vendor +
+                  " · " +
+                  l.ref +
+                  " · ligne " +
+                  (i + 1) +
+                  " · " +
+                  (amount / 100).toLocaleString("fr-FR") +
+                  " € HT/unité",
+              );
+              return { ...l, confirmed: amount };
+            }),
           });
-          const result = price(input, last.params);
-          if (result.pending) return fail("Prix manquant");
+          if (!updates.length) return fail("Renseignez au moins un prix");
+          const result = price(input, params);
+          event = updates.join(" / ");
+          if (!sent || !last) {
+            f.draft = input;
+            if (!result.pending) f.supplier = "Confirmé";
+            break;
+          }
+          (f.supplierResponses ??= {})[last.version] = input;
+          if (result.pending) break;
           f.confirmedAt = Date.now();
           const delta = result.ht - last.result.ht;
           const decision = revision(
@@ -422,11 +440,12 @@ export async function POST(req: NextRequest) {
             f.draft = input;
             f.supplier = decision;
             f.status = "En contrôle";
-            event = "Envoyer la version révisée au client";
+            event += " · Envoyer la version révisée au client";
+            delete f.closed;
           } else {
             f.absorbed = Math.max(delta, 0);
             f.supplier = "Confirmé";
-            event = decision;
+            event += " · " + decision;
           }
           event += " · écart HT en centimes " + delta;
           break;

@@ -125,9 +125,9 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
           />
           <View style={{ alignItems: "flex-end" }}>
             <Text style={{ ...label, border: "1 solid " + orange, padding: 3 }}>
-              RGE · RÉSEAU SOLABAIE
+              MENUISERIE
             </Text>
-            <Text>Certification fictive · Démo 001</Text>
+            <Text>Qualification RGE à vérifier</Text>
             <Text>Devis gratuit</Text>
           </View>
         </View>
@@ -138,9 +138,7 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
           Siège : {q.params.adresse_depart} · Agence : 30 bd Carnot, 49100
           Angers
         </Text>
-        <Text>
-          02 00 00 00 00 · devis@example.invalid · www.lesateliersmichel.fr
-        </Text>
+        <Text>Service commercial · Les Ateliers Michel</Text>
         <View
           style={{
             ...row,
@@ -159,7 +157,7 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
           <View style={{ width: "53%" }}>
             {[
               ["Date de visite technique", visit],
-              ["Votre contact", q.by + " · 02 00 00 00 00"],
+              ["Votre contact", q.by],
               ["Lieu d’exécution", q.address],
               ["Délai d’exécution", "6 à 8 semaines après signature"],
               [
@@ -406,16 +404,16 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
         )}
         <Text>
           Garanties : parfait achèvement (1 an), bon fonctionnement (2 ans),
-          garantie décennale (10 ans) selon les travaux. Assurance fictive Démo
-          France D-000, Angers, France métropolitaine.
+          garantie décennale (10 ans) selon les travaux. Assurance décennale :
+          attestation à fournir avant signature.
         </Text>
         <Text>
           Déchets : tri et évacuation des déchets de chantier vers la filière
           REP PMCB.
         </Text>
         <Text>
-          Médiateur de la consommation : Médiation Démo, 1 rue Exemple, Angers ·
-          mediation@example.invalid.
+          Médiateur de la consommation : coordonnées à compléter avant
+          signature.
         </Text>
       </Page>
       <Page size="A4" style={page}>
@@ -468,14 +466,13 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
         </Text>
         <Text>
           <Text style={bold}>Formulaire de rétractation</Text> — À l’attention
-          des Ateliers Michel, {q.params.adresse_depart}, devis@example.invalid.
-          Je vous notifie ma rétractation du contrat relatif au devis{" "}
-          {numberOf(q)}. Commandé le __________ Reçu le __________ Nom et
-          adresse __________________________ Date et signature
-          __________________
+          des Ateliers Michel, {q.params.adresse_depart}. Je vous notifie ma
+          rétractation du contrat relatif au devis {numberOf(q)}. Commandé le
+          __________ Reçu le __________ Nom et adresse
+          __________________________ Date et signature __________________
         </Text>
         <Text style={{ fontSize: 7, textAlign: "center", marginTop: 10 }}>
-          Devis de démonstration · Catalogue et tarifs fictifs · ProDevis simulé
+          Les Ateliers Michel · {numberOf(q)}
         </Text>
       </Page>
     </Document>,
@@ -497,9 +494,10 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
       color: rgb(0.95, 0.48, 0),
     });
     page.drawText(
-      "Les Ateliers Michel · SIRET 000 000 000 00000 · Décennale D-000 · " +
+      "Les Ateliers Michel · SIRET à compléter · " +
         numberOf(q) +
-        "   /   Document pédagogique fictif",
+        "   /   Version " +
+        q.version,
       { x: 38, y: 23, size: 7 },
     );
   });

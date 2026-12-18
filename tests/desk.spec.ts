@@ -115,7 +115,10 @@ test("prix indicatif, confirmation, v2", async ({ request: r }) => {
   const { price } = await import("../src/modules/pricing");
   const input = {
     ...initial,
-    lines: [{ qty: 1, ref: "KL-FEN-ALU-01", w: 2000, h: 1800 }],
+    lines: [
+      { qty: 1, ref: "KL-FEN-ALU-01", w: 2000, h: 1800 },
+      { qty: 1, ref: "PVC-FEN-CONF-04", w: 2000, h: 1800 },
+    ],
   };
   const send = async (version: number, force: boolean, a = input) => {
     const at = Date.now();
@@ -138,9 +141,33 @@ test("prix indicatif, confirmation, v2", async ({ request: r }) => {
   expect((await send(0, false)).status()).toBe(400);
   expect((await send(0, true)).status()).toBe(200);
   const first = (await file()).quotes[0];
-  expect((await post(r, "confirm", { id: 5, prices: [280000] })).status()).toBe(
+  const confirmPrices = (lines: unknown, prices: (number | null)[]) =>
+    post(r, "confirm", {
+      id: 5,
+      version: 1,
+      snapshot: JSON.stringify(lines),
+      prices,
+    });
+  expect((await post(r, "close", { id: 5, status: "Signé" })).status()).toBe(
     200,
   );
+  expect((await confirmPrices(first.input.lines, [null, null])).status()).toBe(
+    400,
+  );
+  expect(
+    (await confirmPrices(first.input.lines, [280000, null])).status(),
+  ).toBe(200);
+  const partial = await file();
+  expect(partial.supplier).toBe("Prix à confirmer");
+  expect(partial.quotes[0]).toEqual(first);
+  const lines = partial.supplierResponses[1].lines;
+  expect(lines[0].confirmed).toBe(280000);
+  expect((await confirmPrices(first.input.lines, [null, 54000])).status()).toBe(
+    409,
+  );
+  expect((await confirmPrices(lines, [120000, null])).status()).toBe(400);
+  expect((await confirmPrices(lines, [null, 54000])).status()).toBe(200);
+  expect((await file()).status).toBe("En contrôle");
   expect((await send(1, false, (await file()).draft)).status()).toBe(200);
   expect((await file()).quotes[0]).toEqual(first);
   expect((await file()).quotes[1].version).toBe(2);
@@ -351,4 +378,45 @@ test("Appel conservé et CA signé rapproché des dossiers", async ({ page }) =>
     page.getByText("CA signé HT", { exact: true }).locator("..").locator("h2"),
   ).toHaveText(money(total));
   await expect(page.getByText("Suivi par mois d’envoi")).toBeVisible();
+});
+test("Nicolas confirme un brouillon en deux fois sans modifier les références standard", async ({
+  request: r,
+}) => {
+  await post(r, "login", {
+    user: "Nicolas",
+    password: process.env.DEMO_NICOLAS,
+  });
+  const { initial } = await import("../src/modules/model");
+  const input = {
+    ...initial,
+    lines: [
+      { qty: 1, ref: "KL-FEN-ALU-01", w: 2000, h: 1800 },
+      { qty: 2, ref: "PVC-FEN-CONF-04", w: 2000, h: 1800 },
+      { qty: 1, ref: "PVC-FEN-CONF-04", w: 1250, h: 1200 },
+    ],
+  };
+  const data = { id: 4, version: 0 };
+  const file = async () =>
+    (await (await post(r, "read")).json()).files.find(
+      (f: { id: number }) => f.id === 4,
+    );
+  expect(
+    (
+      await post(r, "draft", { ...data, input, notes: "Trois lignes" })
+    ).status(),
+  ).toBe(200);
+  const confirm = async (prices: (number | null)[]) =>
+    post(r, "confirmDraft", {
+      ...data,
+      prices,
+      snapshot: JSON.stringify((await file()).draft.lines),
+    });
+  expect((await confirm([null, null, 45000])).status()).toBe(400);
+  expect((await confirm([null, 57000, null])).status()).toBe(200);
+  expect((await file()).supplier).toBe("Prix à confirmer");
+  expect((await confirm([240000, null, null])).status()).toBe(200);
+  const saved = await file();
+  expect(saved.supplier).toBe("Confirmé");
+  expect(saved.draft.lines[1].confirmed).toBe(57000);
+  expect(saved.quotes).toHaveLength(0);
 });

@@ -303,7 +303,7 @@ export function Admin({ desk, act }: { desk: Desk; act: Action }) {
                             .at(-1);
                           return last
                             ? last.by + " · " + last.date
-                            : "Démonstration · 01/01/2026";
+                            : "Valeur initiale · 01/01/2026";
                         })()}
                       </small>
                     </label>

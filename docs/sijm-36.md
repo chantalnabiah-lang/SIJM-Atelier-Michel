@@ -24,7 +24,7 @@ Cette matrice suit les 36 tickets transmis. « Démo locale » désigne le péri
 | SIJM-18 | Établir la grille de contrôle TVA par ligne | Partiel — Contrôles par ligne et attestation conditionnelle. Critères fiscaux à confirmer. |
 | SIJM-19 | Unifier les calculs HT, TVA et TTC | Démo locale — Répartition des frais, option à prix explicite et surcharge testées dans unit.test.ts. |
 | SIJM-20 | Faire valider la fiche de contrôle par le commercial | Démo locale — Approbation liée au dossier, à la visite et aux entrées du devis dans approval.ts. |
-| SIJM-21 | Gérer les confirmations fournisseur et les versions | Partiel — Prix indicatif et v2 testés. Suivi indépendant des réponses de plusieurs fournisseurs à compléter. |
+| SIJM-21 | Gérer les confirmations fournisseur et les versions | Démo locale — Réponses partielles de deux fournisseurs sur brouillon et devis envoyé, refus de modification concurrente et v2 testés. Commande bloquée avant résolution. |
 | SIJM-22 | Générer le devis PDF A4 et son aperçu | Partiel — Générateur A4 commun dans document.tsx. Acceptation et rétractation présentes. Coordonnées, assurance, certifications, acompte et conditions fictifs à valider. |
 | SIJM-23 | Envoyer le devis validé par Gmail via n8n | Bloqué — Envoi simulé journalisé. Aucune livraison Gmail ni identification de message réel. |
 | SIJM-24 | Compléter le compte rendu d’appel | Démo locale — Issues d’appel, note et rappel dans home et desk. |
@@ -59,4 +59,4 @@ Suivre guide-demonstration.md. Hors connexion, présenter les captures de Ma jou
 
 ## Résultats locaux
 
-Lint, TypeScript, build de production et contrôle des secrets réussis. Vitest 40 sur 40. PostgreSQL embarqué avec migrations, données répétables, rôles et délégation vérifiés. Playwright 11 sur 11 dont le contrôle du TTC sur la ligne correspondante extraite par pdftotext -layout. Test de présentation réussi pour les trois rôles et le refus d’un mauvais code. Aucune exécution distante de la CI ni intervention sur Vercel ou Supabase hébergé pour cette livraison.
+Lint, TypeScript, build de production et contrôle des secrets réussis. Vitest 40 sur 40. PostgreSQL embarqué avec migrations, données répétables, rôles et délégation vérifiés. Playwright 12 sur 12 dont le contrôle du TTC sur la ligne correspondante extraite par pdftotext -layout. Test de présentation réussi pour les trois rôles et le refus d’un mauvais code. Aucune exécution distante de la CI ni intervention sur Vercel ou Supabase hébergé pour cette livraison.

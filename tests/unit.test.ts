@@ -241,7 +241,9 @@ it("Groq filtre le texte, conserve les quantités et anonymise le nom du fichier
       ((request.mock.calls[1][1].body as FormData).get("file") as File).name,
     ).toBe("memo.mp3");
     request.mockResolvedValueOnce(new Response(null, { status: 429 }));
-    expect((await analyze(notes[4])).source).toContain("Démo");
+    expect((await analyze(notes[4])).source).toBe(
+      "Extraction locale · réponse IA indisponible ou divergente",
+    );
   } finally {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();

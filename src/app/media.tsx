@@ -125,7 +125,7 @@ export function Media({
     if (
       remote &&
       !confirm(
-        "Transmettre cet enregistrement à Groq pour transcription ? Utilisez uniquement un mémo fictif sans données personnelles, avec l’accord de la personne enregistrée.",
+        "Transmettre cet enregistrement à Groq pour transcription ? Utilisez uniquement un mémo sans données personnelles, avec l’accord de la personne enregistrée.",
       )
     )
       return;
@@ -215,7 +215,7 @@ export function Media({
       <small>
         Français · 5 min et 4 Mo maximum. Transcription locale par défaut. Pour
         demander Groq, ouvrez les pièces jointes après avoir ajouté ou écarté le
-        texte. Données fictives uniquement.
+        texte. Ne joignez aucune donnée personnelle.
       </small>
       <Button
         variant="outline"

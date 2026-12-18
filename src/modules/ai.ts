@@ -102,7 +102,7 @@ export async function analyze(
   const safe = JSON.stringify(schema.parse(lines));
   let source =
     provider instanceof Demo
-      ? "Démo déterministe"
+      ? "Extraction locale"
       : provider instanceof Groq
         ? "Groq"
         : "Gemini";
@@ -112,7 +112,7 @@ export async function analyze(
   } catch (e) {
     if (e instanceof Error && e.message === "Quota")
       warnings.push("Réessayez dans une minute");
-    source = "Démo · réponse IA indisponible ou divergente";
+    source = "Extraction locale · réponse IA indisponible ou divergente";
   }
   console.info({ source, ms: Date.now() - start, count: lines.length });
   return { ...context, source, lines };

@@ -141,8 +141,15 @@ export function Suppliers({
   }
   const rows = files.flatMap(
     (f) =>
-      (f.draft ?? f.quotes.at(-1)?.input)?.lines.flatMap((l) => {
-        const d = dimension(l, desk.params);
+      (
+        f.draft ??
+        f.supplierResponses?.[f.quotes.length] ??
+        f.quotes.at(-1)?.input
+      )?.lines.flatMap((l) => {
+        const d = dimension(
+          l,
+          f.draft ? desk.params : (f.quotes.at(-1)?.params ?? desk.params),
+        );
         return d.custom && !l.confirmed
           ? [{ f, v: d.product.vendor, ref: l.ref }]
           : [];

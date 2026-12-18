@@ -1,5 +1,5 @@
 "use client";
-import { defaults } from "@/modules/pricing";
+
 import { useState, useEffect } from "react";
 import {
   PanelsTopLeft,
@@ -170,8 +170,8 @@ export default function Home({ demo = false }: { demo?: boolean }) {
           <h1>Bienvenue</h1>
           <p className="muted">
             {demo
-              ? "Démonstration pédagogique · Données fictives partagées. Chaque participant peut choisir les trois rôles."
-              : "Espace commercial · Mode démo"}
+              ? "Espace partagé · Chaque participant peut choisir les trois rôles."
+              : "Espace commercial"}
           </p>
           <label>
             Votre profil
@@ -182,12 +182,12 @@ export default function Home({ demo = false }: { demo?: boolean }) {
             </select>
           </label>
           <label>
-            {demo ? "Code de démonstration" : "Mot de passe"}
+            {demo ? "Code d’accès" : "Mot de passe"}
             <input required type="password" name="password" />
           </label>
           {error && <p className="error notice">{error}</p>}
           <B disabled={busy}>
-            {demo ? "Ouvrir la démonstration" : "Se connecter"} <ArrowRight />
+            {demo ? "Ouvrir l’espace" : "Se connecter"} <ArrowRight />
           </B>
         </form>
       </div>
@@ -279,7 +279,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
             Espace commercial　 /　 <b>{w ? "Nouveau devis" : title}</b>
           </span>
           <b className="mobile">Ateliers Michel</b>
-          <span className="tag warn">Mode démo</span>
+          <span className="tag">{user}</span>
           <button aria-label="Menu" className="mobile" onClick={() => go(10)}>
             <Menu />
           </button>
@@ -355,6 +355,26 @@ export default function Home({ demo = false }: { demo?: boolean }) {
                   })}
                 </div>
               )}
+              {tab === 0 &&
+                mine
+                  .filter(
+                    (file) =>
+                      file.supplier === "Révisé" ||
+                      (file.supplier === "Prix à confirmer" &&
+                        file.status === "Signé"),
+                  )
+                  .map((file) => (
+                    <button
+                      key={file.id}
+                      className="notice warn"
+                      onClick={() => select(file.id)}
+                    >
+                      {file.name} ·{" "}
+                      {file.supplier === "Révisé"
+                        ? "Contrôler le devis v" + (file.quotes.length + 1)
+                        : "Commande bloquée · prix à confirmer"}
+                    </button>
+                  ))}
               {[0, 1, 3, 4].includes(tab) && (
                 <div className={tab === 0 ? "split" : ""}>
                   <section className="panel stack">
@@ -595,6 +615,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
       {f && (
         <Drawer
           key={f.id}
+          params={desk.params}
           f={f}
           user={user}
           act={act}
@@ -619,6 +640,7 @@ function download(q: Quote, format: "json" | "csv") {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function Drawer({
+  params,
   f,
   user,
   act,
@@ -629,15 +651,17 @@ function Drawer({
   user: string;
   act: Action;
   close: () => void;
+  params: Params;
   start: () => void;
 }) {
   const last = f.quotes.at(-1),
     can = allowed(f, user),
-    pending = f.supplier === "Prix à confirmer" && last?.result.pending,
+    pending =
+      f.supplier === "Prix à confirmer" && !f.draft && last?.result.pending,
     request =
       f.supplier === "Prix à confirmer"
         ? pending
-          ? last?.input
+          ? (f.supplierResponses?.[last.version] ?? last.input)
           : f.draft
         : undefined;
   const [prices, record] = useState<Record<number, number>>({});
@@ -782,6 +806,8 @@ function Drawer({
                   e.preventDefault();
                   const fd = new FormData(e.currentTarget);
                   act(pending ? "confirm" : "confirmDraft", {
+                    version: f.quotes.length,
+                    snapshot: JSON.stringify(request.lines),
                     prices: request.lines.map(
                       (_, i) =>
                         Math.round(Number(fd.get("p" + i)) * 100) || null,
@@ -790,9 +816,18 @@ function Drawer({
                 }}
               >
                 <h2>Prix fournisseur</h2>
+                <small>
+                  Saisissez les prix unitaires HT reçus. Laissez les autres
+                  lignes vides.
+                </small>
                 {request.lines.map((l, i) => {
-                  const d = dimension(l, last?.params ?? defaults);
-                  return d.custom ? (
+                  const d = dimension(l, pending ? last.params : params);
+                  return l.confirmed ? (
+                    <p key={i} className="ok">
+                      {d.product.vendor} · {l.ref} · {money(l.confirmed)} HT
+                      confirmé
+                    </p>
+                  ) : d.custom ? (
                     <label key={i}>
                       {d.product.vendor} · {l.ref} · {money(d.unit)} HT
                       <a
@@ -816,7 +851,6 @@ function Drawer({
                         step=".01"
                         min=".01"
                         name={"p" + i}
-                        required
                         onChange={(e) =>
                           record({
                             ...prices,
