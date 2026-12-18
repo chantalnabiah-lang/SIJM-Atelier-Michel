@@ -1,3 +1,4 @@
+import { company } from "./company";
 import { sign } from "./store";
 import type { FileData } from "./model";
 import type { Form, Params } from "./pricing";
@@ -10,12 +11,15 @@ export function approval(
 ) {
   return sign(
     JSON.stringify([
+      company(),
       f.id,
       f.name,
       f.contact,
       f.address,
       f.phone,
       f.date,
+      f.cancelled,
+      f.visitRevision,
       f.quotes.length,
       agent,
       at,

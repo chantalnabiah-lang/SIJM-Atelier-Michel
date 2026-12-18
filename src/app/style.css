@@ -837,3 +837,63 @@ header .bell {
     flex-wrap: wrap;
   }
 }
+@media (min-width: 761px) {
+  .steps9 {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .steps9 button {
+    border-radius: 0;
+    font-size: 14px;
+    flex-wrap: wrap;
+    border-bottom: 3px solid transparent;
+    padding: 12px 4px;
+  }
+  .steps9 button[aria-current] {
+    background: #f1f1ec;
+    border-color: #222221;
+  }
+  .steps9 button:disabled {
+    opacity: 1;
+    color: #696961;
+  }
+  .steps9 b {
+    font-size: 12px;
+  }
+  .tracking .entry,
+  .pipeline-head {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr minmax(100px, 0.6fr);
+    align-items: center;
+    text-align: left;
+    gap: 12px;
+    padding: 14px 0;
+  }
+  .pipeline-head {
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.07em;
+  }
+  .pipeline-head span:last-child {
+    text-align: right;
+  }
+  .tracking .entry .tag {
+    justify-self: start;
+  }
+}
+@media (max-width: 760px) {
+  .tracking .entry .next-action {
+    width: 100%;
+    order: 4;
+  }
+  .tracking .entry .end {
+    margin-left: auto;
+  }
+  .tracking .entry .tag {
+    max-width: 100%;
+  }
+}

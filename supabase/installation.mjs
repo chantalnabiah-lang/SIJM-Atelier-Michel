@@ -10,6 +10,7 @@ export const installation = [
   "-- Ateliers Michel · première installation dans un schéma vide uniquement",
   migration.slice(0, -7),
   sql("migrations/202612180001_portefeuilles.sql").slice(6, -7),
+  sql("migrations/202612180002_metriques.sql").slice(6, -7),
   seed.slice(6),
   sql("verification.sql"),
 ].join("\n");

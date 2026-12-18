@@ -420,3 +420,131 @@ test("Nicolas confirme un brouillon en deux fois sans modifier les références 
   expect(saved.draft.lines[1].confirmed).toBe(57000);
   expect(saved.quotes).toHaveLength(0);
 });
+test("SIJM-09 et 20 · correction du contact, rejet et version envoyée intacte", async ({
+  request: r,
+}) => {
+  await post(r, "login", { user: "Anaïs", password: process.env.DEMO_ANAIS });
+  const file = async () =>
+    (await (await post(r, "read")).json()).files.find(
+      (f: { id: number }) => f.id === 7,
+    );
+  const before = await file();
+  const contact = {
+    id: 7,
+    name: before.name,
+    phone: before.phone,
+    contact: before.contact,
+    address: "14 rue des Ateliers, Angers",
+  };
+  expect(
+    (await post(r, "contact", { ...contact, phone: "0200000000" })).status(),
+  ).toBe(409);
+  expect((await post(r, "contact", contact)).status()).toBe(200);
+  expect((await file()).address).toBe(contact.address);
+  expect((await file()).quotes).toEqual(before.quotes);
+  const version = (await (await post(r, "read")).json()).files.find(
+    (f: { id: number }) => f.id === 3,
+  ).quotes.length;
+  expect(
+    (
+      await post(r, "reject", {
+        id: 3,
+        version: version + 1,
+        reason: "Version périmée",
+      })
+    ).status(),
+  ).toBe(409);
+  expect(
+    (await post(r, "reject", { id: 3, version, reason: " " })).status(),
+  ).toBe(400);
+  const response = await post(r, "reject", {
+    id: 3,
+    version,
+    reason: "Nouvelle mesure requise",
+  });
+  expect(
+    (await response.json()).files.find((f: { id: number }) => f.id === 3)
+      .log[0],
+  ).toContain("Nouvelle mesure requise");
+});
+test("SIJM-11 · dix images sur mobile, refus du micro et accès direct protégé", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: {
+        getUserMedia: async () => {
+          throw new Error("refus");
+        },
+      },
+    }),
+  );
+  await login(page);
+  await page
+    .locator(".entry")
+    .filter({ hasText: "SCI Les Tilleuls" })
+    .first()
+    .click();
+  await page.getByText(/Ouvrir le relevé|Créer une version/).click();
+  const note = page.getByLabel("Note de chantier");
+  await note.fill("Mesures à vérifier");
+  await page.getByText("Enregistrer un mémo").click();
+  await expect(page.getByText(/Micro indisponible/)).toBeVisible();
+  await expect(note).toHaveValue("Mesures à vérifier");
+  await page.getByText(/Photos, croquis et mémos/).click();
+  const { readFileSync } = await import("node:fs");
+  const buffer = readFileSync("public/michel.png");
+  await page.getByLabel("Photos · JPEG ou PNG").setInputFiles(
+    Array.from({ length: 10 }, (_, i) => ({
+      name: i + ".png",
+      mimeType: "image/png",
+      buffer,
+    })),
+  );
+  const imgs = page.getByAltText("Illustration du produit");
+  await expect(imgs).toHaveCount(10);
+  await imgs.last().scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      imgs.evaluateAll(
+        (nodes) =>
+          nodes.filter((n) => (n as HTMLImageElement).naturalWidth > 0).length,
+      ),
+    )
+    .toBe(10);
+  const url = (await imgs.first().getAttribute("src"))!;
+  expect(
+    (
+      await page.request.post(url + "&action=vision", {
+        headers: { "x-michel": "1" },
+      })
+    ).status(),
+  ).toBe(403);
+  await post(page.request, "login", {
+    user: "Nicolas",
+    password: process.env.DEMO_NICOLAS,
+  });
+  expect((await page.request.get(url)).status()).toBe(403);
+});
+test("SIJM-28 · une visite du dimanche peut être annulée puis replanifiée", async ({
+  request: r,
+}) => {
+  await post(r, "login", { user: "Anaïs", password: process.env.DEMO_ANAIS });
+  const visit = { id: 1, date: "2027-07-18", time: "16:15", kind: "Visite" };
+  const read = async () =>
+    (await (await post(r, "read")).json()).files.find(
+      (f: { id: number }) => f.id === 1,
+    );
+  const before = await read();
+  expect((await post(r, "appointment", visit)).status()).toBe(200);
+  expect((await post(r, "cancelVisit", { id: 1 })).status()).toBe(200);
+  expect((await read()).cancelled).toBe(true);
+  expect(
+    (await post(r, "appointment", { ...visit, time: "16:30" })).status(),
+  ).toBe(200);
+  const after = await read();
+  expect(after.cancelled).toBe(false);
+  expect(after.visitRevision).toBe((before.visitRevision ?? 0) + 3);
+  expect(after.quotes).toEqual(before.quotes);
+});

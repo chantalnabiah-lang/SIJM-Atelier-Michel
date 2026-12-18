@@ -1,3 +1,4 @@
+import { company } from "@/modules/company";
 import { SimulatedProDevis } from "@/modules/prodevis";
 import { readMedia, thumbnail } from "@/modules/photos";
 import { approval, authenticPrices } from "@/modules/approval";
@@ -39,8 +40,9 @@ async function pdf(req: NextRequest) {
       result,
       params,
       at: b.at,
+      company: company(),
       dossier: f.id,
-      visit: f.date,
+      visit: f.cancelled ? undefined : f.date,
       origin: f.quotes[0]?.at,
       by: user,
       version: f.quotes.length + 1,

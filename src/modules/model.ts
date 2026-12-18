@@ -29,6 +29,7 @@ export function numberOf(q: Quote) {
   );
 }
 export type Quote = {
+  company?: ReturnType<typeof import("./company").company>;
   preferred?: boolean[];
   dossier?: number;
   visit?: string;
@@ -52,6 +53,8 @@ export type Appointment = {
 };
 export type Absence = { agent: string; start: string; end: string };
 export type FileData = {
+  cancelled?: boolean;
+  visitRevision?: number;
   time?: string;
   pose?: Appointment;
   callback?: Appointment;
@@ -101,6 +104,12 @@ export function current(history: Change[], date = day()) {
 export type State = {
   absences?: Absence[];
   priorities?: Record<string, string[]>;
+  rankingHistory?: {
+    date: string;
+    by: string;
+    family: string;
+    order: string[];
+  }[];
   history: Change[];
   files: FileData[];
   jobs: string[];
@@ -278,9 +287,9 @@ export function run(state: State, job: string, now = new Date()) {
 }
 
 export function events(f: FileData): Appointment[] {
-  const list: Appointment[] = [
-    { date: f.date, time: f.time ?? "09:00", kind: "Visite" },
-  ];
+  const list: Appointment[] = f.cancelled
+    ? []
+    : [{ date: f.date, time: f.time ?? "09:00", kind: "Visite" }];
   if (f.pose) list.push(f.pose);
   if (f.callback && !["Refusé", "Signé", "Expiré"].includes(f.status))
     list.push(f.callback);

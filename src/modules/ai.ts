@@ -1,10 +1,13 @@
+import type { Usage } from "./metrics";
 import { Groq } from "./groq";
 import { z } from "zod";
 import { line, get } from "./pricing";
 export interface LlmProvider {
+  usage?: Usage;
   parse: (safe: string) => Promise<unknown>;
 }
 export class Gemini implements LlmProvider {
+  usage: Usage = {};
   async parse(safe: string) {
     const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
     const res = await fetch(
@@ -52,10 +55,10 @@ export class Gemini implements LlmProvider {
     if (res.status === 429) throw Error("Quota");
     if (!res.ok) throw Error("Indisponible");
     const data = await res.json();
-    console.info({
+    this.usage = {
       prompt: data.usageMetadata?.promptTokenCount,
       completion: data.usageMetadata?.candidatesTokenCount,
-    });
+    };
     return JSON.parse(data.candidates[0].content.parts[0].text);
   }
 }
@@ -75,6 +78,7 @@ export async function analyze(
     : process.env.GEMINI_API_KEY
       ? new Gemini()
       : new Demo(),
+  record?: typeof import("./metrics").metric,
 ) {
   const start = Date.now();
   const warnings: string[] = [];
@@ -100,6 +104,12 @@ export async function analyze(
   if (!lines.length)
     return { ...context, source: "Cotes et quantités manquantes", lines };
   const safe = JSON.stringify(schema.parse(lines));
+  const task =
+    provider instanceof Groq
+      ? "Groq · relevé"
+      : provider instanceof Gemini
+        ? "Gemini · relevé"
+        : undefined;
   let source =
     provider instanceof Demo
       ? "Extraction locale"
@@ -114,6 +124,13 @@ export async function analyze(
       warnings.push("Réessayez dans une minute");
     source = "Extraction locale · réponse IA indisponible ou divergente";
   }
-  console.info({ source, ms: Date.now() - start, count: lines.length });
+  if (task && record) {
+    await record(
+      task,
+      start,
+      provider.usage,
+      source.startsWith("Extraction locale"),
+    );
+  }
   return { ...context, source, lines };
 }

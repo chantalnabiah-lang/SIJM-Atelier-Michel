@@ -133,7 +133,21 @@ export default function Wizard({
           Fermer
         </button>
       </div>
-      <div className="row">
+      <div className="steps9 desktop" aria-label="Étapes du devis">
+        {steps.map((s, i) => (
+          <button
+            key={s}
+            aria-current={i === step ? "step" : undefined}
+            disabled={i > step || busy || working}
+            title={i > step ? "Terminez les étapes précédentes" : s}
+            onClick={() => move(i)}
+          >
+            <b>0{i + 1}</b>
+            {s}
+          </button>
+        ))}
+      </div>
+      <div className="row mobile">
         {steps.map((s, i) => (
           <div key={s} className={"step " + (i <= step ? "done" : "")} />
         ))}
@@ -169,6 +183,7 @@ export default function Wizard({
                 </button>
               )}
               <Media
+                notes={note}
                 id={f.id}
                 files={files}
                 set={setFiles}

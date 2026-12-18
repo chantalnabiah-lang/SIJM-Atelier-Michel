@@ -154,6 +154,7 @@ export function Analytics({ files: all }: { files: FileData[] }) {
         ))}
       </div>
       <div className="panel stack">
+        <Budget durations={durations} />
         <h2>Suivi par mois d’envoi</h2>
         <small>
           Dernière version par dossier sur la période choisie, selon le statut
@@ -336,5 +337,93 @@ export function Admin({ desk, act }: { desk: Desk; act: Action }) {
         </p>
       ))}
     </form>
+  );
+}
+
+function Budget({ durations }: { durations: number[] }) {
+  const costs = [
+    "Abonnements mensuels",
+    "Hébergement mensuel",
+    "Stockage mensuel",
+    "IA par devis",
+    "Cartographie par devis",
+  ];
+  const [values, set] = useState<string[]>(() => costs.map(() => ""));
+  const [date, stamp] = useState("");
+  const complete =
+    date &&
+    values.every(
+      (v) => v !== "" && Number.isFinite(+v) && +v >= 0 && +v <= 100000,
+    );
+  const amount = values.reduce(
+    (sum, v, i) => sum + Math.round(+v * 10000) * (i < 3 ? 1 : 22),
+    0,
+  );
+  const mean = durations.length
+    ? durations.reduce((a, b) => a + b, 0) / 60000 / durations.length
+    : null;
+  return (
+    <details className="panel">
+      <summary>Budget et temps de préparation · 22 devis par mois</summary>
+      <div className="stack">
+        <p>
+          Référence déclarée : 75 minutes. Objectif annoncé : 5 minutes.
+          Échantillon de {durations.length} session(s) chronométrée(s),
+          révisions incluses.
+        </p>
+        {mean !== null ? (
+          <p>
+            Moyenne observée :{" "}
+            {mean.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} min.
+            Écart mensuel extrapolé avec la référence :{" "}
+            {(((75 - mean) * 22) / 60).toLocaleString("fr-FR", {
+              maximumFractionDigits: 2,
+            })}{" "}
+            h. Les interruptions et essais sont inclus.
+          </p>
+        ) : (
+          <p>Aucune mesure disponible.</p>
+        )}
+        <small>
+          Renseignez les tarifs HT après déduction des quotas. Saisissez zéro
+          pour un service gratuit. Ces hypothèses restent dans cet écran jusqu’à
+          sa fermeture.
+        </small>
+        <label>
+          Date des tarifs
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => stamp(e.target.value)}
+          />
+        </label>
+        <div className="cols">
+          {costs.map((label, i) => (
+            <label key={label}>
+              {label} (€)
+              <input
+                type="number"
+                step=".0001"
+                min="0"
+                max="100000"
+                value={values[i]}
+                onChange={(e) =>
+                  set(values.map((v, k) => (k === i ? e.target.value : v)))
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <output>
+          {complete
+            ? "Budget mensuel HT · " +
+              money(Math.round(amount / 100)) +
+              " · " +
+              money(Math.round(amount / 2200)) +
+              " par devis"
+            : "Date et cinq montants valides nécessaires."}
+        </output>
+      </div>
+    </details>
   );
 }

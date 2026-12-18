@@ -21,6 +21,7 @@ async function request(path: string, body: string | FormData) {
   return res.json();
 }
 export class Groq implements LlmProvider {
+  usage = {};
   async parse(safe: string) {
     const data = await request(
       "chat/completions",
@@ -38,6 +39,10 @@ export class Groq implements LlmProvider {
         ],
       }),
     );
+    this.usage = {
+      prompt: data.usage?.prompt_tokens,
+      completion: data.usage?.completion_tokens,
+    };
     const parsed = JSON.parse(data.choices[0].message.content);
     return z
       .object({

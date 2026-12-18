@@ -127,7 +127,11 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
             <Text style={{ ...label, border: "1 solid " + orange, padding: 3 }}>
               MENUISERIE
             </Text>
-            <Text>Qualification RGE à vérifier</Text>
+            <Text>
+              {q.company?.rge
+                ? "RGE · " + q.company.rge
+                : "Qualification RGE à vérifier"}
+            </Text>
             <Text>Devis gratuit</Text>
           </View>
         </View>
@@ -138,7 +142,9 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
           Siège : {q.params.adresse_depart} · Agence : 30 bd Carnot, 49100
           Angers
         </Text>
-        <Text>Service commercial · Les Ateliers Michel</Text>
+        <Text>
+          {q.company?.contact ?? "Service commercial · Les Ateliers Michel"}
+        </Text>
         <View
           style={{
             ...row,
@@ -404,16 +410,16 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
         )}
         <Text>
           Garanties : parfait achèvement (1 an), bon fonctionnement (2 ans),
-          garantie décennale (10 ans) selon les travaux. Assurance décennale :
-          attestation à fournir avant signature.
+          garantie décennale (10 ans) selon les travaux. Assurance décennale :{" "}
+          {q.company?.insurance ?? "attestation à fournir avant signature."}
         </Text>
         <Text>
           Déchets : tri et évacuation des déchets de chantier vers la filière
           REP PMCB.
         </Text>
         <Text>
-          Médiateur de la consommation : coordonnées à compléter avant
-          signature.
+          Médiateur de la consommation :{" "}
+          {q.company?.mediator ?? "coordonnées à compléter avant signature."}
         </Text>
       </Page>
       <Page size="A4" style={page}>
@@ -494,7 +500,9 @@ export async function render(q: Quote, photos = new Map<string, Buffer>()) {
       color: rgb(0.95, 0.48, 0),
     });
     page.drawText(
-      "Les Ateliers Michel · SIRET à compléter · " +
+      "Les Ateliers Michel · SIRET " +
+        (q.company?.siret ?? "à compléter") +
+        " · " +
         numberOf(q) +
         "   /   Version " +
         q.version,

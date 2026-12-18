@@ -1,3 +1,5 @@
+import { metric } from "@/modules/metrics";
+import { inspectImage } from "@/modules/vision";
 import { groqAudio } from "@/modules/groq";
 import { NextRequest } from "next/server";
 import { agents, allowed, seed } from "@/modules/model";
@@ -83,6 +85,34 @@ async function media(req: NextRequest) {
   }
   if (!allowed(f, user) || req.headers.get("x-michel") !== "1")
     return new Response(null, { status: 403 });
+  if (req.method === "POST" && params.get("action") === "vision") {
+    if (req.headers.get("x-vision-consent") !== "1")
+      return new Response(null, { status: 403 });
+    if (!key || !files.includes(key) || !/^(photo|croquis)-/.test(key))
+      return new Response(null, { status: 404 });
+    if (
+      !process.env.GEMINI_API_KEY ||
+      process.env.GEMINI_VISION_ENABLED !== "true"
+    )
+      return new Response(null, { status: 503 });
+    const bytes = await readMedia(f.id, key);
+    if (!bytes) return new Response(null, { status: 404 });
+    const start = Date.now(),
+      usage = {};
+    try {
+      const lines = await inspectImage(bytes, usage);
+      await metric("Gemini · image", start, usage);
+      return Response.json(
+        { lines },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    } catch (e) {
+      await metric("Gemini · image", start, usage, true);
+      return new Response(null, {
+        status: e instanceof Error && e.message === "Quota" ? 429 : 422,
+      });
+    }
+  }
   if (req.method === "POST" && params.get("action") === "transcribe") {
     if (!key?.startsWith("memo-") || !files.includes(key))
       return new Response(null, { status: 404 });
@@ -93,12 +123,16 @@ async function media(req: NextRequest) {
       process.env.GROQ_API_KEY &&
       process.env.GROQ_AUDIO_ENABLED === "true"
     ) {
+      const start = Date.now();
       try {
+        const text = await groqAudio(bytes, key);
+        await metric("Groq · audio", start);
         return Response.json({
-          text: await groqAudio(bytes, key),
+          text,
           source: "Groq",
         });
       } catch {
+        await metric("Groq · audio", start, {}, true);
         /* Repli sur Whisper sans exposer de réponse du fournisseur. */
       }
     }
@@ -148,7 +182,7 @@ async function media(req: NextRequest) {
       return new Response(null, { status: 413 });
     const bytes = new Uint8Array(await req.arrayBuffer());
     if (bytes.length !== size) return new Response(null, { status: 400 });
-    if (kind.data === "photo") {
+    if (kind.data !== "memo") {
       try {
         await thumbnail(bytes);
       } catch {

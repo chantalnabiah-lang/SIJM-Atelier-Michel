@@ -1,3 +1,6 @@
+import { metric } from "@/modules/metrics";
+import { parisInstant } from "@/modules/calendar";
+import { company } from "@/modules/company";
 import { SimulatedProDevis } from "@/modules/prodevis";
 import { OpenRouteService } from "@/modules/routing";
 import { preferredVendor, vendors, families } from "@/modules/model";
@@ -57,6 +60,7 @@ export async function POST(req: NextRequest) {
         absences: (state.absences ?? []).filter(
           (a) => admin || a.agent === user,
         ),
+        rankingHistory: admin ? (state.rankingHistory ?? []) : [],
         priorities: state.priorities ?? {},
         params: current(state.history),
         history: admin ? state.history : [],
@@ -105,7 +109,15 @@ export async function POST(req: NextRequest) {
       if (new Set(order).size !== vendors.length)
         return fail("Classement invalide");
       const priorities = (state.priorities ??= {});
-      priorities[family] = order;
+      if ((priorities[family] ?? vendors).join() !== order.join()) {
+        (state.rankingHistory ??= []).unshift({
+          date: day(),
+          by: user,
+          family,
+          order,
+        });
+        priorities[family] = order;
+      }
     } else if (b.action === "params") {
       if (!admin) return fail("Administration requise", 403);
       const params = { ...defaults, ...b.params };
@@ -160,6 +172,7 @@ export async function POST(req: NextRequest) {
           "Contact déjà enregistré. Rechercher son dossier ou contacter Bruno.",
           409,
         );
+      parisInstant(b.date, time.parse(b.time ?? "09:00"));
       if (conflict(owner, b.date, b.time ?? "09:00"))
         return fail("Créneau occupé. Choisissez une autre heure.", 409);
       state.files.unshift({
@@ -255,7 +268,11 @@ export async function POST(req: NextRequest) {
           break;
         case "parse":
           return NextResponse.json(
-            await analyze(z.string().max(2000).parse(b.notes)),
+            await analyze(
+              z.string().max(2000).parse(b.notes),
+              undefined,
+              metric,
+            ),
           );
         case "delegate":
           if (
@@ -322,6 +339,12 @@ export async function POST(req: NextRequest) {
             };
           else delete f.callback;
           break;
+        case "cancelVisit":
+          if (f.cancelled) return fail("Visite déjà annulée", 409);
+          f.cancelled = true;
+          f.visitRevision = (f.visitRevision ?? 0) + 1;
+          event = "Visite annulée · " + f.date;
+          break;
         case "appointment":
           {
             const date = z.iso.date().parse(b.date),
@@ -338,7 +361,10 @@ export async function POST(req: NextRequest) {
               return fail(
                 "Commercial absent. Déléguez ou choisissez une autre date.",
               );
+            parisInstant(date, hour);
             if (kind === "Visite") {
+              f.cancelled = false;
+              f.visitRevision = (f.visitRevision ?? 0) + 1;
               f.date = date;
               f.time = hour;
             } else if (kind === "Pose") f.pose = { date, time: hour, kind };
@@ -410,6 +436,7 @@ export async function POST(req: NextRequest) {
                 : ""),
           );
           const q = {
+            company: company(),
             preferred,
             creationMs:
               typeof b.started === "number" &&
@@ -423,7 +450,7 @@ export async function POST(req: NextRequest) {
             by: user,
             at: b.at,
             dossier: f.id,
-            visit: f.date,
+            visit: f.cancelled ? undefined : f.date,
             origin: f.quotes[0]?.at,
             version: f.quotes.length + 1,
             client: f.name,

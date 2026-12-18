@@ -318,3 +318,138 @@ it("SIJM-25 et 27 : délégation bornée et expiration à J+30", () => {
   run(state, "expire-quotes", new Date("2027-01-10T12:00Z"));
   expect(file.status).toBe("Expiré");
 });
+
+import { agreementExpired, preferredVendor } from "../src/modules/model";
+import { eligiblePerformance, suggestion } from "../src/modules/pricing";
+import { parseObservations, inspectImage } from "../src/modules/vision";
+it("SIJM-16 : l’accord expire après le 30 juin sans effet sur le tarif", () => {
+  expect(agreementExpired("Millet", "2026-06-30")).toBe(false);
+  expect(agreementExpired("Millet", "2026-07-01")).toBe(true);
+  expect(
+    preferredVendor(
+      "Fenêtre PVC",
+      { Fenêtre: ["Millet", "Deceuninck", "K-Line"] },
+      "2026-12-11",
+    ),
+  ).toBe("Deceuninck");
+  expect(preferredVendor("Baie coulissante", undefined)).toBe("K-Line");
+});
+it("SIJM-17 : blocage même avec un prix si la fabrication reste incertaine", () => {
+  const custom = { ...line, w: 2500, confirmed: 155000 };
+  expect(price({ ...f, lines: [custom] }).alerts.join(" ")).toContain(
+    "faisabilité",
+  );
+  expect(
+    price({ ...f, lines: [{ ...custom, feasible: false }] }).alerts.join(" "),
+  ).toContain("impossible");
+  expect(
+    price({ ...f, lines: [{ ...custom, feasible: true }] }).alerts,
+  ).toEqual([]);
+});
+it("SIJM-18 : baie, rénovation, local professionnel et habillage", () => {
+  expect(suggestion("KL-BAIE-ALU-02", true, false)).toEqual({
+    rate: 5.5,
+    rule: "RGE-BAIE-02",
+  });
+  expect(suggestion("BOIS-FEN-MELEZE-13", true, false).rate).toBe(10);
+  expect(suggestion(line.ref, true, true).rate).toBe(20);
+  expect(eligiblePerformance({ uw: 1.2 })).toBe(false);
+  expect(eligiblePerformance({ sw: 0.4 })).toBe(false);
+  const r = price({ ...f, lines: [{ ...line, w: 1230, h: 1180 }] });
+  expect(r.rows.find((row) => row.name.startsWith("Habillage"))?.tax).toBe(5.5);
+});
+it("SIJM-12 : aucune référence inconnue, quantité inventée par défaut ni prix visuel accepté", () => {
+  expect(
+    parseObservations({
+      lines: [{ ref: "inconnue", qty: null, w: null, h: 1150 }],
+    }),
+  ).toEqual([{ ref: null, qty: null, w: null, h: 1150 }]);
+  expect(() =>
+    parseObservations({
+      lines: [{ ref: line.ref, qty: 1, w: 1200, h: 1150, price: 1 }],
+    }),
+  ).toThrow();
+});
+it("SIJM-12 : lecture Gemini désactivée par défaut puis contrat contrôlé sans appel externe", async () => {
+  const observation = { ref: line.ref, w: 1200, h: 1150, qty: 1 };
+  const request = vi.fn(async () =>
+    Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [{ text: JSON.stringify({ lines: [observation] }) }],
+          },
+        },
+      ],
+    }),
+  );
+  vi.stubGlobal("fetch", request);
+  vi.stubEnv("GEMINI_API_KEY", "test");
+  vi.stubEnv("GEMINI_VISION_ENABLED", "false");
+  try {
+    const { readFileSync } = await import("node:fs");
+    const bytes = readFileSync("public/michel.png");
+    await expect(inspectImage(bytes)).rejects.toThrow("Non configuré");
+    expect(request).not.toHaveBeenCalled();
+    vi.stubEnv("GEMINI_VISION_ENABLED", "true");
+    expect(await inspectImage(bytes)).toEqual([observation]);
+    expect(request).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
+import { parisInstant, visitCalendar } from "../src/modules/calendar";
+import { events } from "../src/modules/model";
+it("SIJM-28 : export de visite stable en hiver, été et annulation", () => {
+  const file = seed().files[0];
+  file.date = "2026-12-20";
+  file.time = "09:00";
+  const winter = visitCalendar(file);
+  expect(winter).toContain("DTSTART:20261220T080000Z");
+  expect(winter).not.toContain(file.name);
+  expect(events(file)).toHaveLength(1);
+  file.date = "2027-07-18";
+  file.visitRevision = 1;
+  expect(visitCalendar(file)).toContain("DTSTART:20270718T070000Z");
+  expect(visitCalendar(file)).toContain("SEQUENCE:1");
+  file.cancelled = true;
+  expect(events(file)).toHaveLength(0);
+  expect(visitCalendar(file)).toContain("STATUS:CANCELLED");
+  expect(visitCalendar(file).match(/UID:.+/)?.[0]).toBe(
+    winter.match(/UID:.+/)?.[0],
+  );
+  expect(() => parisInstant("2026-03-29", "02:30")).toThrow();
+});
+it("SIJM-12 : métriques Gemini sans notes ni coordonnées", async () => {
+  const record = vi.fn(async () => {});
+  const result = {
+    candidates: [
+      {
+        content: {
+          parts: [
+            {
+              text: JSON.stringify([
+                { ref: line.ref, qty: 1, w: 1200, h: 1150 },
+              ]),
+            },
+          ],
+        },
+      },
+    ],
+    usageMetadata: { promptTokenCount: 14, candidatesTokenCount: 19 },
+  };
+  vi.stubGlobal("fetch", async () => Response.json(result));
+  try {
+    await analyze("Dupont\n" + notes[4], new Gemini(), record);
+    expect(record).toHaveBeenCalledWith(
+      "Gemini · relevé",
+      expect.any(Number),
+      { prompt: 14, completion: 19 },
+      false,
+    );
+    expect(JSON.stringify(record.mock.calls)).not.toContain("Dupont");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

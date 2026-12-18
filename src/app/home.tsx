@@ -1,5 +1,6 @@
 "use client";
 
+import { visitCalendar } from "@/modules/calendar";
 import { useState, useEffect } from "react";
 import {
   Bell,
@@ -239,7 +240,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
     admin = user === "Bruno",
     mine = files.filter((f) => allowed(f, user)),
     today = mine
-      .filter((f) => f.date === day())
+      .filter((f) => !f.cancelled && f.date === day())
       .sort((a, b) => (a.time ?? "09:00").localeCompare(b.time ?? "09:00")),
     follow = mine.filter((f) => followUp(f)),
     pending = mine.filter((f) => f.supplier === "Prix à confirmer"),
@@ -292,6 +293,44 @@ export default function Home({ demo = false }: { demo?: boolean }) {
     );
   }
   function entry(f: FileData) {
+    if (tab === 0) {
+      const quote = f.quotes.at(-1),
+        action =
+          f.supplier === "Révisé"
+            ? "Contrôler la révision"
+            : f.supplier === "Prix à confirmer"
+              ? f.status === "Signé"
+                ? "Commande bloquée"
+                : "Relancer le fournisseur"
+              : followUp(f)
+                ? "Appeler le client"
+                : f.status === "Signé"
+                  ? "Préparer la commande"
+                  : ["Expiré", "Refusé"].includes(f.status)
+                    ? "Consulter le dossier"
+                    : f.draft
+                      ? "Reprendre le devis"
+                      : quote
+                        ? "Suivre le devis"
+                        : f.cancelled
+                          ? "Replanifier la visite"
+                          : "Visite · " + date(f.date);
+      return (
+        <button className="entry" key={f.id} onClick={() => select(f.id)}>
+          <span>
+            {f.name}
+            <small>
+              {f.owner} · {quote ? numberOf(quote) : f.address}
+            </small>
+          </span>
+          <span className="tag" data-state={f.status}>
+            {f.status}
+          </span>
+          <span className="next-action">{action}</span>
+          <span className="end">{quote ? money(quote.result.total) : "—"}</span>
+        </button>
+      );
+    }
     return (
       <button className="entry" key={f.id} onClick={() => select(f.id)}>
         <span className="avatar">{f.name.slice(0, 2).toUpperCase()}</span>
@@ -678,7 +717,17 @@ export default function Home({ demo = false }: { demo?: boolean }) {
                         })}
                       </div>
                     ) : (
-                      <div>{visible.map(entry)}</div>
+                      <div>
+                        {tab === 0 && (
+                          <div className="pipeline-head desktop">
+                            <span>CLIENT</span>
+                            <span>ÉTAPE</span>
+                            <span>PROCHAINE ACTION</span>
+                            <span>TOTAL TTC</span>
+                          </div>
+                        )}
+                        {visible.map(entry)}
+                      </div>
                     )}
                   </section>
                 </div>
@@ -993,6 +1042,42 @@ function Drawer({
                 />
                 <button>Enregistrer le rendez-vous</button>
               </form>
+              <div className="stack">
+                {!f.cancelled && (
+                  <button
+                    className="error"
+                    onClick={() => {
+                      if (
+                        confirm(
+                          "Annuler cette visite sans supprimer le dossier ?",
+                        )
+                      )
+                        void act("cancelVisit", { id: f.id });
+                    }}
+                  >
+                    Annuler la visite
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(
+                      new Blob([visitCalendar(f)], {
+                        type: "text/calendar;charset=utf-8",
+                      }),
+                    );
+                    a.download = "visite-" + f.id + ".ics";
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                  }}
+                >
+                  Exporter {f.cancelled ? "l’annulation" : "la visite"} (.ics)
+                </button>
+                <small>
+                  Import manuel dans votre agenda. Seul le numéro du dossier est
+                  inclus. Vérifiez le créneau après chaque import.
+                </small>
+              </div>
             </details>
             <a href={"tel:" + f.phone}>
               {f.phone} · {f.calls ?? 0} appel(s)
@@ -1220,7 +1305,9 @@ function Drawer({
               {l}
             </div>
           ))}
-          <small>Visite · {date(f.date)}</small>
+          <small>
+            {f.cancelled ? "Visite annulée" : "Visite · " + date(f.date)}
+          </small>
         </section>
       </section>
     </div>
