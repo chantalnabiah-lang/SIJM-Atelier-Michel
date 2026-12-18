@@ -1,7 +1,19 @@
+import { uncertainRows } from "@/modules/measurements";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Mic, Square, Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
+export function MeasureAlert({ text }: { text: string }) {
+  const rows = uncertainRows(text);
+  if (!rows.length) return null;
+  return (
+    <p role="status" className="notice warn">
+      Mesures à contrôler sur les lignes {rows.join(", ")}. Ces lignes restent
+      en commentaire. Pour les chiffrer, précisez la quantité, la référence et
+      les deux cotes avec leur unité.
+    </p>
+  );
+}
 type Props = { id: number; files: string[]; set: (files: string[]) => void };
 const base = (id: number) => "/api/media?id=" + id;
 async function upload(id: number, kind: string, file: Blob) {
@@ -303,6 +315,7 @@ export function Media({
               onChange={(e) => write(e.target.value)}
             />
           </label>
+          <MeasureAlert text={text} />
           <small>
             Vérifiez les nombres, les cotes et les références. Les lignes
             chiffrées doivent être saisies au format indiqué dans le relevé.
@@ -363,7 +376,12 @@ export function Media({
                 {reading?.key === key && (
                   <div className="notice stack" role="status">
                     <b>Annotations à contrôler</b>
-                    {!reading.lines.length && <p>Aucune cote exploitable.</p>}
+                    {!reading.lines.length && (
+                      <p>
+                        Aucune cote lisible. Vérifiez le document et saisissez
+                        les mesures dans la note.
+                      </p>
+                    )}
                     {reading.lines.map((l, n) => {
                       const matches = notes
                         .split("\n")
@@ -392,8 +410,17 @@ export function Media({
                           </p>
                           {!line ? (
                             <small>
-                              Lecture incomplète. Complétez la note après
-                              vérification.
+                              Lecture incomplète. À vérifier sur le document
+                              original —{" "}
+                              {[
+                                !l.ref && "référence",
+                                !l.qty && "quantité",
+                                !l.w && "largeur",
+                                !l.h && "hauteur",
+                              ]
+                                .filter(Boolean)
+                                .join(", ")}
+                              .
                             </small>
                           ) : known ? (
                             <small>Déjà présent dans le relevé.</small>

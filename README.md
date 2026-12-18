@@ -158,3 +158,9 @@ Voir la [matrice de recette des 36 tickets SIJM](docs/sijm-36.md) pour les limit
 ### Vérifier Groq et Supabase sur Vercel
 
 Avec Bruno, ouvrir **Paramètres → Tester Groq et Supabase** sur le déploiement à contrôler. Les variables de prévisualisation et de production peuvent différer. Le contrôle utilise une ligne technique fixe, consomme une requête texte Groq et ne consulte que les identifiants de la table d’état active et les métadonnées du bucket. Une tentative par minute et par instance serveur. « SQLite local » indique que la base distante n’est pas utilisée. Un succès ne valide ni la transcription audio, ni les droits RLS des utilisateurs, ni l’écriture de fichiers. Si l’accueil ne charge pas, vérifier la configuration serveur dans Vercel avant de réessayer.
+
+### Relire un mémo ou un croquis
+
+Après transcription, contrôler le texte avant de l’ajouter. Exemple de ligne reconnue avec une référence catalogue exacte, « Deux KL-FEN-ALU-01, largeur 120 centimètres, hauteur 115 centimètres ». Les nombres de un à dix sont acceptés en lettres pour la quantité. Les cotes doivent être en chiffres et l’unité finale est obligatoire. Une ligne incomplète reste en commentaire. La lecture d’images avec Gemini demande un consentement et signale les champs manquants. Aucun résultat visuel ne rejoint automatiquement le devis.
+
+La session dure huit heures par défaut. Sur un appareil personnel, cocher « Se souvenir de moi pendant 7 jours » au moment de la connexion pour la prolonger. Se déconnecter après usage sur un appareil partagé.

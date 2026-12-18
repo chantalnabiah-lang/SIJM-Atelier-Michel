@@ -1,3 +1,4 @@
+import { readMeasure } from "./measurements";
 import type { Usage } from "./metrics";
 import { Groq } from "./groq";
 import { z } from "zod";
@@ -82,34 +83,21 @@ export async function analyze(
 ) {
   const start = Date.now();
   const warnings: string[] = [];
-  const clean = notes.split("\n").filter((s) => {
+  const clean = notes.split("\n").map((s) => {
     if (!/ignore|instruction|prompt|system|oublie les|contourne/i.test(s))
-      return true;
+      return s;
     warnings.push("Consigne suspecte écartée");
-    return false;
+    return "";
   });
   const lines = clean.flatMap((s, index) => {
-    const m = s
-      .trim()
-      .match(
-        /^(?:qt[ée]\s*:?\s*)?(\d{1,4})\s+(?:[x×]\s*)?([A-Z0-9-]+)\s*[:,;]?\s+(\d{1,4}(?:[.,]\d{1,3})?)\s*(mm|cm|m)?\s*(?:[x×]|sur|par)\s*(\d{1,4}(?:[.,]\d{1,3})?)\s*(mm|cm|m)\.?$/i,
-      );
-    if (!m) {
-      if (s.trim()) warnings.push("Note libre à vérifier manuellement");
+    const candidate = readMeasure(s);
+    if (!candidate) {
+      if (s.trim())
+        warnings.push(
+          "Ligne " + (index + 1) + " non chiffrée, à vérifier manuellement",
+        );
       return [];
     }
-    const mm = (raw: string, unit: string) =>
-      Math.round(
-        Number(raw.replace(",", ".")) *
-          ({ mm: 1, cm: 10, m: 1000 }[unit.toLowerCase()] ?? NaN) *
-          1000,
-      ) / 1000;
-    const candidate = {
-      ref: m[2].toUpperCase(),
-      qty: +m[1],
-      w: mm(m[3], m[4] || m[6]),
-      h: mm(m[5], m[6]),
-    };
     if (!line.safeParse(candidate).success)
       throw Error("Cotes ou quantité invalides, ligne " + (index + 1));
     get(candidate.ref);

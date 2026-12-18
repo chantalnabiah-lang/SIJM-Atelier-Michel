@@ -1,4 +1,5 @@
 "use client";
+import { MeasureAlert } from "./media";
 import { agreementExpired, preferredVendor, category } from "@/modules/model";
 import { alternatives, suggestion } from "@/modules/pricing";
 import { Media, ProductPhoto, Picture } from "./media";
@@ -172,6 +173,7 @@ export default function Wizard({
                   placeholder="2 KL-FEN-ALU-01 1200x1150 mm"
                 />
               </label>
+              <MeasureAlert text={note} />
               <small>
                 Une ligne par ouvrage · quantité, référence et largeur × hauteur
                 en mm. Les commentaires restent à contrôler. Les photos du

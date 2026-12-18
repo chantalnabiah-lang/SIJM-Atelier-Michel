@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, Page, APIRequestContext } from "@playwright/test";
 async function login(page: Page) {
   await page.goto("/");
-  await page.locator("input").fill(process.env.DEMO_ANAIS!);
+  await page.getByLabel("Mot de passe").fill(process.env.DEMO_ANAIS!);
   await page.getByText("Se connecter").click();
   await expect(page.getByText("Bonjour, Anaïs")).toBeVisible();
 }
@@ -276,6 +276,11 @@ test("transcription française relue avant intégration", async ({ page }) => {
     .setInputFiles("tests/fixtures/chantier.mp3");
   const transcript = page.getByLabel("Transcription à relire");
   await expect(transcript).toHaveValue(/fenêtres|salon/i, { timeout: 120000 });
+  expect(await note.inputValue()).toBe(before);
+  await transcript.fill("Deux fenêtres dans le salon, hauteur illisible.");
+  await expect(
+    page.getByText(/Mesures à contrôler sur les lignes/).last(),
+  ).toBeVisible();
   expect(await note.inputValue()).toBe(before);
   await transcript.fill("Deux fenêtres dans le salon, à contrôler.");
   await page.getByText("Ajouter au relevé").click();
@@ -608,4 +613,65 @@ test("Diagnostic réservé à Bruno sans clés externes", async ({ page }) => {
     page.locator("output").filter({ hasText: "Clé absente" }),
   ).toContainText("SQLite local");
   expect((await post(r, "diagnostic")).status()).toBe(429);
+});
+
+test("Session de huit heures ou sept jours sur demande", async ({ page }) => {
+  for (const remember of [false, true]) {
+    await page.goto("/");
+    const box = page.getByRole("checkbox", { name: /Se souvenir/ });
+    await expect(box).not.toBeChecked();
+    if (remember) await box.check();
+    await page.getByLabel("Mot de passe").fill(process.env.DEMO_ANAIS!);
+    await page.getByText("Se connecter").click();
+    await expect(page.getByText("Bonjour, Anaïs")).toBeVisible();
+    const session = (await page.context().cookies()).find(
+      (c) => c.name === "session",
+    )!;
+    expect(session.httpOnly).toBe(true);
+    expect(
+      Math.abs(
+        session.expires - Date.now() / 1000 - (remember ? 604800 : 28800),
+      ),
+    ).toBeLessThan(10);
+    expect(
+      Math.abs(Number(session.value.split(".")[1]) / 1000 - session.expires),
+    ).toBeLessThan(2);
+    await page.reload();
+    await expect(page.getByText("Bonjour, Anaïs")).toBeVisible();
+    await post(page.request, "logout");
+    expect((await post(page.request, "read")).status()).toBe(401);
+  }
+});
+
+test("Photo et croquis incomplets : aucune mesure ajoutée automatiquement", async ({
+  page,
+}) => {
+  await login(page);
+  await page.locator(".entry").filter({ hasText: "Gaudin" }).first().click();
+  await page.getByText(/Ouvrir le relevé|Créer une version/).click();
+  const note = page.getByLabel("Note de chantier");
+  const before = await note.inputValue();
+  await page.getByText(/Photos, croquis et mémos/).click();
+  await page.route(/action=vision/, (route) =>
+    route.fulfill({
+      json: { lines: [{ ref: "KL-FEN-ALU-01", qty: 1, w: 1200, h: null }] },
+    }),
+  );
+  page.on("dialog", (dialog) => dialog.accept());
+  const buttons = page.getByRole("button", {
+    name: "Lire les cotes avec Gemini",
+  });
+  for (const kind of ["Photos", "Croquis"]) {
+    const count = await buttons.count();
+    await page
+      .getByLabel(kind + " · JPEG ou PNG")
+      .setInputFiles("public/michel.png");
+    await expect(buttons).toHaveCount(count + 1);
+    await buttons.last().click();
+    await expect(page.getByText(/Lecture incomplète.*hauteur/)).toBeVisible();
+    await expect(
+      page.getByText("Confirmer la ligne et ajouter au relevé"),
+    ).toHaveCount(0);
+    expect(await note.inputValue()).toBe(before);
+  }
 });
