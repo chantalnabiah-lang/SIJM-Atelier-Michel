@@ -1,3 +1,4 @@
+import { diagnostic } from "@/modules/diagnostic";
 import { metric } from "@/modules/metrics";
 import { parisInstant } from "@/modules/calendar";
 import { company } from "@/modules/company";
@@ -15,6 +16,7 @@ const fail = (error: string, status = 400) =>
   NextResponse.json({ error }, { status });
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const short = z.string().trim().min(1).max(200);
+let nextProbe = 0;
 export async function POST(req: NextRequest) {
   if (
     !req.headers.get("content-type")?.startsWith("application/json") ||
@@ -51,6 +53,14 @@ export async function POST(req: NextRequest) {
       user = agents[+i];
     if (!user || !(+exp > Date.now()) || !equal(sig || "", sign(i + "." + exp)))
       return fail("Session expirée", 401);
+    if (b.action === "diagnostic") {
+      if (user !== "Bruno") return fail("Accès refusé", 403);
+      if (Date.now() < nextProbe) return fail("Réessayez dans une minute", 429);
+      nextProbe = Date.now() + 60000;
+      return NextResponse.json(await diagnostic(), {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
     const { state, save } = await open(seed);
     const admin = user === "Bruno";
     const view = () =>

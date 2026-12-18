@@ -154,3 +154,7 @@ Depuis le relevé, enregistrer ou importer un mémo de cinq minutes maximum, rel
 Pour une première installation, consulter [la procédure](docs/deploiement.md). Le schéma dédié est `ateliers_michel`. Le script unique se génère avec `node supabase/installation.mjs > installation.sql` sous Node 24. Le mode de démonstration local reste indépendant.
 
 Voir la [matrice de recette des 36 tickets SIJM](docs/sijm-36.md) pour les limites de la démonstration et la mise à jour des droits.
+
+### Vérifier Groq et Supabase sur Vercel
+
+Avec Bruno, ouvrir **Paramètres → Tester Groq et Supabase** sur le déploiement à contrôler. Les variables de prévisualisation et de production peuvent différer. Le contrôle utilise une ligne technique fixe, consomme une requête texte Groq et ne consulte que les identifiants de la table d’état active et les métadonnées du bucket. Une tentative par minute et par instance serveur. « SQLite local » indique que la base distante n’est pas utilisée. Un succès ne valide ni la transcription audio, ni les droits RLS des utilisateurs, ni l’écriture de fichiers. Si l’accueil ne charge pas, vérifier la configuration serveur dans Vercel avant de réessayer.

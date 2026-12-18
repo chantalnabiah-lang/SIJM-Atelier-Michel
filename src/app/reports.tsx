@@ -220,6 +220,29 @@ export function Analytics({ files: all }: { files: FileData[] }) {
 }
 export function Admin({ desk, act }: { desk: Desk; act: Action }) {
   const [p, set] = useState(desk.params);
+  const [status, report] = useState("");
+  const [running, run] = useState(false);
+  async function checkServices() {
+    run(true);
+    report("Vérification en cours…");
+    try {
+      const response = await fetch("/api/desk", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-michel": "1" },
+        body: JSON.stringify({ action: "diagnostic" }),
+      });
+      const result = await response.json();
+      report(
+        response.ok
+          ? `Groq — ${result.groq} · Supabase — ${result.base} · Stockage — ${result.storage}`
+          : result.error,
+      );
+    } catch {
+      report("Connexion au serveur impossible");
+    } finally {
+      run(false);
+    }
+  }
   const labels =
     "Taux horaire|Durée quotidienne par poseur|Pas d’arrondi de la durée|Adresse de départ|Franchise par trajet|Coût par kilomètre|Poseurs par véhicule|Véhicule supplémentaire pour matériel lourd|Seuil de grand déplacement|Restauration par heure|Inclure le trajet dans les repas|Surcharge énergétique|Étage sans ascenseur|Centre-ville|Plafond des majorations|Dépose suggérée|Location de grue|Échafaudage|Nacelle|Robot ventouse|Habillage par mètre|Habillage par ouvrage|Heures par mètre|Tolérance par côté|Majoration sur mesure|Seuil de révision|Plafond d’absorption|Validité du devis|Jours des relances|Heure de rappel|Revue des fournisseurs|Taux de TVA".split(
       "|",
@@ -235,6 +258,17 @@ export function Admin({ desk, act }: { desk: Desk; act: Action }) {
         });
       }}
     >
+      <section className="panel stack">
+        <h2>Connexions</h2>
+        <p>
+          Un appel texte Groq sans données client et une vérification en lecture
+          seule de Supabase. Aucun fichier ne sera envoyé.
+        </p>
+        <button type="button" disabled={running} onClick={checkServices}>
+          Tester Groq et Supabase
+        </button>
+        <output aria-live="polite">{status}</output>
+      </section>
       {["Main-d’œuvre", "Déplacements", "Majorations", "Devis et relances"].map(
         (title, i) => (
           <section className="panel stack" key={title}>

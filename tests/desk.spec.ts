@@ -582,3 +582,18 @@ for (const width of [375, 1440])
       ).toBeLessThanOrEqual(width);
     }
   });
+
+test("Diagnostic réservé à Bruno sans clés externes", async ({ page }) => {
+  const r = page.request;
+  expect((await post(r, "diagnostic")).status()).toBe(401);
+  await login(page);
+  expect((await post(r, "diagnostic")).status()).toBe(403);
+  await post(r, "login", { user: "Bruno", password: process.env.DEMO_BRUNO });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Paramètres" }).click();
+  await page.getByRole("button", { name: "Tester Groq et Supabase" }).click();
+  await expect(
+    page.locator("output").filter({ hasText: "Clé absente" }),
+  ).toContainText("SQLite local");
+  expect((await post(r, "diagnostic")).status()).toBe(429);
+});
