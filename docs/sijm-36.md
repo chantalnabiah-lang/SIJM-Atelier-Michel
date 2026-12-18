@@ -59,4 +59,4 @@ Suivre guide-demonstration.md. Hors connexion, présenter les captures de Ma jou
 
 ## Résultats locaux
 
-Lint, TypeScript, build de production et contrôle des secrets réussis. Vitest 48 sur 48. PostgreSQL embarqué avec migrations, données répétables, rôles et délégation vérifiés. Playwright 15 sur 15 dont le contrôle du TTC sur la ligne correspondante extraite par pdftotext -layout. Test de présentation réussi pour les trois rôles et le refus d’un mauvais code. Aucune exécution distante de la CI ni intervention sur Vercel ou Supabase hébergé pour cette livraison.
+Lint, TypeScript, build de production et contrôle des secrets réussis. Vitest 52 sur 52. PostgreSQL embarqué avec migrations, données répétables, rôles et délégation vérifiés. Playwright 17 sur 17 dont le contrôle du TTC sur la ligne correspondante extraite par pdftotext -layout. Test de présentation réussi pour les trois rôles et le refus d’un mauvais code. La PR #47 déclenche GitHub Actions et une prévisualisation Vercel. La production et Supabase hébergé restent à vérifier.

@@ -548,3 +548,37 @@ test("SIJM-28 · une visite du dimanche peut être annulée puis replanifiée", 
   expect(after.visitRevision).toBe((before.visitRevision ?? 0) + 3);
   expect(after.quotes).toEqual(before.quotes);
 });
+
+for (const width of [375, 1440])
+  test("Navigation clavier et droits " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await login(page);
+    const open = async (label: string) => {
+      const button = page
+        .getByRole("button", { name: new RegExp("^" + label) })
+        .first();
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("h1").first()).toHaveText(
+        label === "Ma journée" ? "Bonjour, Anaïs" : label,
+      );
+    };
+    for (const label of [
+      "Agenda",
+      "Dossiers",
+      "Relances",
+      "Prix fournisseurs",
+      "Catalogue",
+      "Équipe",
+      "Ma journée",
+    ]) {
+      if (width === 375) await open("Menu");
+      await expect(
+        page.getByRole("button", { name: /^(Paramètres|Performances)/ }),
+      ).toHaveCount(0);
+      await open(label);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+    }
+  });

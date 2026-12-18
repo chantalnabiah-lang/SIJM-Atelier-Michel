@@ -470,3 +470,21 @@ it("SIJM-12 : cotes explicites, virgule française et consigne suspecte sans eff
     analyze("2 PVC-FEN-CONF-04 125,5 mm par 120 mm", new Demo()),
   ).rejects.toThrow();
 });
+
+it.each([
+  ["crane", "Grue", "location_grue"],
+  ["lift", "Nacelle", "nacelle"],
+  ["scaffold", "Échafaudage", "echafaudage"],
+  ["robot", "Robot ventouse", "robot_ventouse"],
+] as const)("Manutention isolée : %s", (option, label, rate) => {
+  const request = { ...f, [option]: true };
+  const result = price(request, { ...defaults, [rate]: 125.5 });
+  expect(result.vehicles).toBe(d.vehicles + 1);
+  expect(
+    result.rows.filter((row) => row.name === label).map((row) => row.amount),
+  ).toEqual([12550]);
+  expect(result.energy).toBe(d.energy);
+  expect(price(request, { ...defaults, [rate]: 0 }).alerts).toContain(
+    label + " : tarif manquant",
+  );
+});
