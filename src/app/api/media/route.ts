@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { agents, allowed, seed } from "@/modules/model";
-import { open, sign, equal, cloud } from "@/modules/store";
+import { open, sign, equal, cloud, mediaBucket } from "@/modules/store";
 import { local, readMedia, thumbnail } from "@/modules/photos";
 import { transcribe } from "@/modules/transcription";
 import { randomUUID } from "node:crypto";
@@ -25,7 +25,7 @@ async function media(req: NextRequest) {
     params = req.nextUrl.searchParams,
     f = state.files.find((f) => f.id === Number(params.get("id")));
   if (!f) return new Response(null, { status: 404 });
-  const bucket = cloud()?.storage.from("releves");
+  const bucket = cloud()?.storage.from(mediaBucket);
   const files = (f.media ??= []);
   const key = params.get("key");
   if (req.method === "GET") {

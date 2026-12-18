@@ -1,11 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
 import { DatabaseSync } from "node:sqlite";
 import { createHmac, timingSafeEqual } from "node:crypto";
+export const mediaBucket = "ateliers-michel-releves";
 export const cloud = () => {
   const url = process.env.SUPABASE_URL,
     key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (url && key)
     return createClient(url, key, {
+      db: { schema: "ateliers_michel" },
       auth: { persistSession: false, autoRefreshToken: false },
     });
   if (process.env.VERCEL || url || key)

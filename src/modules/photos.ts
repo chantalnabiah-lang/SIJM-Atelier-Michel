@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { cloud } from "./store";
+import { cloud, mediaBucket } from "./store";
 import sharp from "sharp";
 export function local() {
   const db = new DatabaseSync(process.env.DB_FILE || "michel.sqlite");
@@ -10,7 +10,7 @@ export function local() {
 }
 export async function readMedia(id: number, key: string) {
   const path = id + "/" + key,
-    bucket = cloud()?.storage.from("releves");
+    bucket = cloud()?.storage.from(mediaBucket);
   if (bucket) {
     const file = (await bucket.download(path)).data;
     return file ? new Uint8Array(await file.arrayBuffer()) : undefined;

@@ -2,16 +2,19 @@
 
 Le démarrage local du README ne nécessite aucun service externe. Aucun hébergement public n’est fourni avec cette branche.
 
-1. Créer un projet Supabase de démonstration en UE. Dans une base neuve, exécuter supabase/migrations/202612170001_michel.sql puis supabase/seed.sql. Vérifier 32 paramètres, 60 produits, 4 fournisseurs, le bucket privé releves et les règles RLS. Le test PGlite simule les schémas gérés par Supabase.
-2. Dans Auth, désactiver les inscriptions publiques et créer trois comptes confirmés avec des mots de passe distincts et aléatoires. Leurs e-mails fictifs sont anais@michel.example.com, nicolas@michel.example.com et bruno@michel.example.com. Les associer dans l’éditeur SQL administrateur.
+## Première installation sur un projet Supabase partagé
+
+1. Vérifier la région du projet, les sauvegardes et la disponibilité du nom ateliers_michel. Depuis la racine avec Node 24, générer le script avec `node supabase/installation.mjs > installation.sql`. Coller le contenu dans SQL Editor et lancer une seule fois avec le rôle administrateur. Le script combine migration et données fictives dans une transaction. Il refuse un schéma contenant déjà des relations ou fonctions et un bucket homonyme. Aucun déplacement de données installées auparavant dans public. Ne pas lancer un reset du projet partagé.
+
+   Le résultat initial attendu est 22 tables, 22 avec RLS, 32 paramètres, 60 produits, 4 fournisseurs et stockage_prive vrai. Pour contrôler à nouveau, exécuter uniquement supabase/verification.sql. Ne pas relancer l’installation. Dans les réglages de la Data API, ajouter ateliers_michel à Exposed schemas en conservant toutes les entrées existantes. Ne pas modifier le chemin de recherche global.
+
+2. Auth est commun aux applications. Vérifier les déclencheurs sur auth.users et les droits des autres applications avant toute création de compte. Ne pas désactiver les inscriptions du projet et ne pas modifier ses redirections. Si une autre application ouvre ses données à tout compte connecté, corriger cette isolation ou utiliser un projet séparé avant de continuer. Créer trois utilisateurs dédiés confirmés, sans invitation, avec des mots de passe aléatoires distincts. Les adresses de démonstration sont anais@michel.example.com, nicolas@michel.example.com et bruno@michel.example.com. Si une adresse est déjà utilisée, interrompre cette étape et adapter le code de connexion. Ne jamais associer automatiquement un compte existant. Remplacer les trois identifiants ci-dessous par les UUID vérifiés dans Authentication > Users.
 
 ```sql
-insert into public.profiles(id,agent)
-select u.id,v.agent from auth.users u
-join (values ('anais@michel.example.com','Anaïs'),
-('nicolas@michel.example.com','Nicolas'),
-('bruno@michel.example.com','Bruno')) as v(email,agent)
-on u.email=v.email;
+insert into ateliers_michel.profiles(id,agent) values
+('UUID_ANAIS'::uuid,'Anaïs'),
+('UUID_NICOLAS'::uuid,'Nicolas'),
+('UUID_BRUNO'::uuid,'Bruno');
 ```
 
 3. Importer la branche de recette sur Vercel, framework Next.js, racine du dépôt, Node 24, installation npm ci et compilation npm run build. Vérifier la disponibilité de cdg1 (Paris). Définir côté serveur SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SESSION_SECRET et CRON_SECRET. Générer chaque secret séparément avec un générateur cryptographique de 32 octets minimum. Ne pas configurer les mots de passe locaux. GEMINI_API_KEY et GEMINI_MODEL sont facultatifs. Vérifier la politique réseau et le traitement des données avant activation.

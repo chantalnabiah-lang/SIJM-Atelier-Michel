@@ -1,4 +1,17 @@
 begin;
+-- Première installation uniquement. Aucun objet de public ne doit être résolu.
+create schema if not exists ateliers_michel;
+set local search_path = ateliers_michel, pg_temp;
+do $$ begin
+ if exists(select from pg_class where relnamespace='ateliers_michel'::regnamespace)
+ or exists(select from pg_proc where pronamespace='ateliers_michel'::regnamespace)
+ then raise exception 'Schéma ateliers_michel déjà utilisé. Installation annulée.'; end if;
+ if exists(select from storage.buckets where id='ateliers-michel-releves' or name='ateliers-michel-releves')
+ then raise exception 'Bucket déjà utilisé. Installation annulée.'; end if;
+end $$;
+revoke all on schema ateliers_michel from public, anon, authenticated;
+grant usage on schema ateliers_michel to authenticated, service_role;
+
 create table workspace_state(id integer primary key check(id=1), revision integer not null default 0,payload jsonb not null);
 create table profiles(id uuid primary key references auth.users,agent text unique not null check(agent in ('Anaïs','Bruno','Nicolas')),role text generated always as (case when agent='Bruno' then 'admin' else 'commercial' end) stored);
 create table absences(agent uuid references profiles,debut date,fin date check(fin>=debut));
@@ -26,7 +39,7 @@ foreach t in array array['profiles','workspace_state','absences','clients','dele
 if t not in ('profiles','workspace_state','clients','chantiers','releves','fournisseurs','produits','devis') then execute format('alter table %I add id uuid primary key default gen_random_uuid()',t); end if;
 execute format('alter table %I add created_at timestamptz default now(), add updated_at timestamptz default now(), add created_by uuid references auth.users default auth.uid()',t);
 execute format('alter table %I enable row level security',t);
-execute format('revoke all on %I from anon, authenticated',t);
+execute format('revoke all on %I from public, anon, authenticated',t);
 if t not in ('workspace_state','accords','journal_actions','appels_ia','fournisseurs') then
 execute format('grant select on %I to authenticated',t);
 execute format('create policy lecture on %I for select to authenticated using(exists(select from profiles where id=auth.uid()))',t);
@@ -40,11 +53,16 @@ create index on clients(commercial);
 create index on relances(echeance);
 create index on chantiers(client);
 create index on devis(chantier);
-insert into storage.buckets(id,name,public) values('releves','releves',false) on conflict do nothing;
-create policy pieces on storage.objects for select to authenticated using(bucket_id='releves' and exists(select from profiles where id=auth.uid()));
-
+grant select on profiles, parametres to service_role;
+grant select,insert,update on workspace_state, parametres to service_role;
+insert into storage.buckets(id,name,public) values('ateliers-michel-releves','ateliers-michel-releves',false);
+-- Seul le serveur utilise Storage. Les autres buckets conservent leurs politiques.
+create policy ateliers_michel_medias_prives on storage.objects as restrictive
+for all to anon, authenticated
+using (bucket_id is distinct from 'ateliers-michel-releves')
+with check (bucket_id is distinct from 'ateliers-michel-releves');
 -- Le serveur écrit le nouvel état et les paramètres dans la même transaction.
-create function public.index_parametres() returns trigger language plpgsql set search_path=public as $$
+create function ateliers_michel.index_parametres() returns trigger language plpgsql set search_path=ateliers_michel, pg_temp as $$
 declare changement jsonb;
 begin
  if new.payload->'history' is distinct from old.payload->'history' then
@@ -56,5 +74,5 @@ begin
  end if;
  return new;
 end $$;
-create trigger historiser after update on workspace_state for each row execute function public.index_parametres();
+create trigger historiser after update on workspace_state for each row execute function ateliers_michel.index_parametres();
 commit;
