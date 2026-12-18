@@ -192,9 +192,11 @@ export default function Home({ demo = false }: { demo?: boolean }) {
             className="panel stack"
             onSubmit={(e) => {
               e.preventDefault();
+              const fields = new FormData(e.currentTarget);
               act("login", {
                 user: profile,
-                ...Object.fromEntries(new FormData(e.currentTarget)),
+                password: fields.get("password"),
+                remember: fields.has("remember"),
               });
             }}
           >
@@ -224,6 +226,10 @@ export default function Home({ demo = false }: { demo?: boolean }) {
             <label>
               {demo ? "Code d’accès" : "Mot de passe"}
               <input required type="password" name="password" />
+            </label>
+            <label>
+              <input type="checkbox" name="remember" />
+              Se souvenir de moi pendant 7 jours
             </label>
             {error && <p className="error notice">{error}</p>}
             <B disabled={busy}>

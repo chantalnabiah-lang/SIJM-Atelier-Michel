@@ -38,14 +38,15 @@ export async function POST(req: NextRequest) {
         !(await authenticate(b.user, b.password))
       )
         return fail("Connexion refusée", 401);
-      const v = i + "." + (Date.now() + 28800000);
+      const maxAge = (b.remember === true ? 7 * 24 : 8) * 3600;
+      const v = i + "." + (Date.now() + maxAge * 1000);
       const r = NextResponse.json({ user: b.user });
       r.cookies.set("session", v + "." + sign(v), {
         httpOnly: true,
         sameSite: "strict",
         secure: req.nextUrl.protocol === "https:",
         path: "/",
-        maxAge: 28800,
+        maxAge,
       });
       return r;
     }
