@@ -50,6 +50,7 @@ Sauvegarder le schéma ateliers_michel et les objets privés. Sur une copie conf
 
 1. `supabase/migrations/202612180001_portefeuilles.sql` restreint la lecture et tient compte du début de délégation.
 2. `supabase/migrations/202612180002_metriques.sql` autorise uniquement le rôle de service à insérer les compteurs dans appels_ia via le nouveau droit. Aucune clé de service dans le navigateur.
-3. Vérifier `supabase/verification.sql` puis, avec deux sessions distinctes, contrôler l’accès direct aux PDF et aux photos. Tester le nouveau code sur une URL de préproduction avant de l’associer au domaine principal.
+3. `supabase/migrations/202612180003_tarifs.sql` ajoute la consultation interne tarif_a_date par référence et date. Le tarif retenu est le dernier en vigueur. La remise est séparée du prix HT. Le moteur local continue à utiliser son catalogue embarqué.
+4. Vérifier `supabase/verification.sql` puis, avec deux sessions distinctes, contrôler l’accès direct aux PDF et aux photos. Tester le nouveau code sur une URL de préproduction avant de l’associer au domaine principal.
 
 Pour une installation neuve, la commande du README assemble déjà ces migrations. Ne pas rejouer le script initial sur les tables existantes. En cas de retour arrière, restaurer le déploiement précédent et conserver les restrictions d’accès. Si une restauration de données s’impose, utiliser la copie sauvegardée et contrôler les correspondances entre les fichiers et leurs références. Aucune restauration distante n’a été exécutée.

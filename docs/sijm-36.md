@@ -47,7 +47,7 @@ Le document Marine Dupont sert de modèle graphique. Les montants sont recalcul�
 
 ## Installation existante
 
-Pour une base conforme aux migrations précédentes, sauvegarder le schéma ateliers_michel puis appliquer dans l’ordre les migrations manquantes de supabase/migrations, 202612180001_portefeuilles.sql puis 202612180002_metriques.sql. Ne pas rejouer le script de première installation. Vérifier les droits sur une copie avant mise en production. Une restauration doit aussi rétablir les objets privés et la version de l’application correspondant au schéma.
+Pour une base conforme aux migrations précédentes, sauvegarder le schéma ateliers_michel puis appliquer dans l’ordre les migrations manquantes de supabase/migrations, 202612180001_portefeuilles.sql, 202612180002_metriques.sql puis 202612180003_tarifs.sql. Ne pas rejouer le script de première installation. Vérifier les droits sur une copie avant mise en production. Une restauration doit aussi rétablir les objets privés et la version de l’application correspondant au schéma.
 
 ## Budget à 22 devis par mois
 
@@ -59,4 +59,4 @@ Suivre guide-demonstration.md. Hors connexion, présenter les captures de Ma jou
 
 ## Résultats locaux
 
-Lint, TypeScript, build de production et contrôle des secrets réussis. Vitest 52 sur 52. PostgreSQL embarqué avec migrations, données répétables, rôles et délégation vérifiés. Playwright 17 sur 17 dont le contrôle du TTC sur la ligne correspondante extraite par pdftotext -layout. Test de présentation réussi pour les trois rôles et le refus d’un mauvais code. La PR #47 déclenche GitHub Actions et une prévisualisation Vercel. La production et Supabase hébergé restent à vérifier.
+Lint, TypeScript, build de production et contrôle des secrets réussis. Vitest 52 sur 52. PostgreSQL embarqué avec migrations, données répétables, rôles et délégation vérifiés. Playwright 18 sur 18 dont le contrôle du TTC sur la ligne correspondante extraite par pdftotext -layout. Test de présentation réussi pour les trois rôles et le refus d’un mauvais code. La PR #47 déclenche GitHub Actions et une prévisualisation Vercel. La production et Supabase hébergé restent à vérifier.

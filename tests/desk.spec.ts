@@ -194,7 +194,19 @@ test("fichier privé, session et suppression", async ({ request: r }) => {
   });
   expect(response.status()).toBe(200);
   const path = url + "&key=" + (await response.json())[0];
-  expect(await (await r.get(path)).body()).toEqual(data);
+  const download = await r.get(path);
+  expect(await download.body()).toEqual(data);
+  expect(download.headers()["cache-control"]).toContain("no-store");
+  await post(r, "logout");
+  for (const suffix of ["", "&preview=1"])
+    expect((await r.get(path + suffix)).status()).toBe(401);
+  await post(r, "login", {
+    user: "Nicolas",
+    password: process.env.DEMO_NICOLAS,
+  });
+  for (const suffix of ["", "&preview=1"])
+    expect((await r.get(path + suffix)).status()).toBe(403);
+  await post(r, "login", { user: "Anaïs", password: process.env.DEMO_ANAIS });
   expect(
     (await r.delete(path, { headers: { "x-michel": "1" } })).status(),
   ).toBe(200);

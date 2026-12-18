@@ -54,8 +54,27 @@ assert.equal(
   ).length,
   22,
 );
+await db.exec(`begin;
+insert into ateliers_michel.tarifs(produit,effet,prix_ht)
+select id,'2026-07-01',123.45 from ateliers_michel.produits where ref='KL-FEN-ALU-01';
+set local role service_role;`);
+const rate = (day) =>
+  rows(
+    `select effet::text, prix_ht::float, remise_interne::float from ateliers_michel.tarif_a_date('KL-FEN-ALU-01','${day}')`,
+  );
+assert.deepEqual(await rate("2025-12-31"), []);
+const [old] = await rate("2026-06-30");
+assert.equal(old.effet, "2026-01-01");
+assert.notEqual(old.prix_ht, 123.45);
+assert.deepEqual(await rate("2026-07-01"), [
+  { effet: "2026-07-01", prix_ht: 123.45, remise_interne: 8 },
+]);
+assert.equal((await rate("2026-12-31"))[0].remise_interne, 8);
+assert.equal((await rate("2027-01-01"))[0].remise_interne, null);
+await db.exec("rollback");
 for (const role of ["anon", "authenticated"]) {
   await db.exec("set role " + role);
+  await assert.rejects(rate("2026-07-01"), /permission denied/);
   assert.deepEqual(await rows("select * from storage.objects"), [
     { bucket_id: "releves" },
   ]);
