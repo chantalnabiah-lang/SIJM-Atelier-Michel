@@ -22,6 +22,12 @@ insert into ateliers_michel.profiles(id,agent) values
 5. Vérifier la connexion HTTPS, le refus anonyme des API, le dépôt et retrait de pièces, Gaudin, le PDF, le blocage TVA, les droits et la v2. Vérifier le manifeste, le service worker et l’installation sur le téléphone cible. Ne pas charger de données réelles.
 6. Si un contrôle échoue, suspendre les tâches programmées, revenir au déploiement précédent et examiner les journaux sans données personnelles. Restaurer une sauvegarde séparée seulement après validation du propriétaire.
 
+## Présentation sans comptes Supabase Auth
+
+Pour le devoir, remplacer uniquement l’étape de création des utilisateurs par l’exécution de supabase/demo.sql après l’installation initiale. Conserver ateliers_michel dans les schémas de la Data API. La nouvelle table demo_state est réservée au serveur. Les paramètres et dossiers fictifs proviennent du jeu local initial, les médias sont rangés sous demo/ dans le bucket privé. Chaque participant ayant le code peut choisir tous les rôles et partager les modifications du groupe. Ne charger aucune donnée réelle.
+
+Configurer DEMO_MODE=true et DEMO_ACCESS_CODE (code aléatoire privé de 16 caractères minimum, distinct de SESSION_SECRET). Conserver les autres variables serveur de l’étape 3. Redéployer. Sans code valide, la connexion est refusée. Changer le code invalide les sessions de démonstration. Désactiver DEMO_MODE rétablit le parcours normal avec comptes et données séparés. Les données de démonstration ne sont pas supprimées automatiquement. En local, le stockage SQLite utilise un fichier distinct avec le suffixe .demo.sqlite.
+
 ## Audio en hébergement
 
 Définir ONNXRUNTIME_NODE_INSTALL_CUDA=skip pour l’installation npm. Ne pas embarquer .voix dans Vercel. Sur Vercel, le navigateur utilise Whisper Tiny quantifié via WebAssembly. Le premier usage dépend du téléchargement des poids Hugging Face et du moteur WASM. Vérifier cette étape sur le réseau cible, les ressources mémoire du téléphone, la permission micro en HTTPS et la transcription du fichier de test avant démonstration. La validation locale de Whisper Small sous Python ne couvre pas ce chemin. En cas d’indisponibilité, saisir manuellement le relevé.

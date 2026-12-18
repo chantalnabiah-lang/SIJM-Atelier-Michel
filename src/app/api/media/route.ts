@@ -1,6 +1,13 @@
 import { NextRequest } from "next/server";
 import { agents, allowed, seed } from "@/modules/model";
-import { open, sign, equal, cloud, mediaBucket } from "@/modules/store";
+import {
+  open,
+  sign,
+  equal,
+  cloud,
+  mediaBucket,
+  mediaPrefix,
+} from "@/modules/store";
 import { local, readMedia, thumbnail } from "@/modules/photos";
 import { transcribe } from "@/modules/transcription";
 import { randomUUID } from "node:crypto";
@@ -75,7 +82,7 @@ async function media(req: NextRequest) {
     files.splice(files.indexOf(key), 1);
     f.log.unshift(user + " · Suppression de pièce");
     await save();
-    const path = f.id + "/" + key;
+    const path = mediaPrefix + f.id + "/" + key;
     if (bucket) {
       if ((await bucket.remove([path])).error)
         return new Response(null, { status: 502 });
@@ -115,7 +122,7 @@ async function media(req: NextRequest) {
       }
     }
     const name = kind.data + "-" + randomUUID() + "." + kinds[type],
-      path = f.id + "/" + name;
+      path = mediaPrefix + f.id + "/" + name;
     if (bucket) {
       if ((await bucket.upload(path, bytes, { contentType: type })).error)
         return new Response(null, { status: 502 });

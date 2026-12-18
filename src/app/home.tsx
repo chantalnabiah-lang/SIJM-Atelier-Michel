@@ -100,7 +100,7 @@ const date = (s: string) =>
     day: "numeric",
     month: "short",
   });
-export default function Home() {
+export default function Home({ demo = false }: { demo?: boolean }) {
   const [desk, set] = useState<Desk>(),
     [loading, load] = useState(true),
     [error, err] = useState(""),
@@ -169,7 +169,11 @@ export default function Home() {
         >
           <Brand />
           <h1>Bienvenue</h1>
-          <p className="muted">Espace commercial · Mode démo</p>
+          <p className="muted">
+            {demo
+              ? "Démonstration pédagogique · Données fictives partagées. Chaque participant peut choisir les trois rôles."
+              : "Espace commercial · Mode démo"}
+          </p>
           <label>
             Votre profil
             <select name="user">
@@ -179,12 +183,12 @@ export default function Home() {
             </select>
           </label>
           <label>
-            Mot de passe
+            {demo ? "Code de démonstration" : "Mot de passe"}
             <input required type="password" name="password" />
           </label>
           {error && <p className="error notice">{error}</p>}
           <B disabled={busy}>
-            Se connecter <ArrowRight />
+            {demo ? "Ouvrir la démonstration" : "Se connecter"} <ArrowRight />
           </B>
         </form>
       </div>

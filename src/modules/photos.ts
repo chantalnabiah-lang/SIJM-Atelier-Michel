@@ -1,15 +1,15 @@
 import { DatabaseSync } from "node:sqlite";
-import { cloud, mediaBucket } from "./store";
+import { cloud, mediaBucket, databasePath, mediaPrefix } from "./store";
 import sharp from "sharp";
 export function local() {
-  const db = new DatabaseSync(process.env.DB_FILE || "michel.sqlite");
+  const db = new DatabaseSync(databasePath);
   db.exec(
     "create table if not exists media(path text primary key, content blob)",
   );
   return db;
 }
 export async function readMedia(id: number, key: string) {
-  const path = id + "/" + key,
+  const path = mediaPrefix + id + "/" + key,
     bucket = cloud()?.storage.from(mediaBucket);
   if (bucket) {
     const file = (await bucket.download(path)).data;

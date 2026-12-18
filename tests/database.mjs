@@ -120,6 +120,14 @@ await assert.rejects(
 );
 await db.exec("rollback");
 assert.equal((await rows("select * from produits")).length, 60);
+await db.exec(fs.readFileSync("supabase/demo.sql", "utf8"));
+await db.exec(
+  "set role service_role; insert into demo_state(id,payload) values(1,'{}'); reset role",
+);
+await login(b);
+await assert.rejects(rows("select * from demo_state"), /permission denied/);
+await db.exec("reset role");
+assert.equal((await rows("select * from workspace_state")).length, 1);
 await db.close();
 console.log(
   "PostgreSQL · migrations, seed répétable, paramètres, rôles et délégation vérifiés",
