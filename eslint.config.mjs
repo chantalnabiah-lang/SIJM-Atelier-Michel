@@ -1,0 +1,6 @@
+import next from "eslint-config-next/core-web-vitals";
+const config = [
+  ...next,
+  { ignores: [".voix/**", ".next/**", "next-env.d.ts", "public/sw.js"] },
+];
+export default config;

@@ -1,0 +1,31 @@
+# Déploiement de démonstration
+
+Le démarrage local du README ne nécessite aucun service externe. Aucun hébergement public n’est fourni avec cette branche.
+
+## Première installation sur un projet Supabase partagé
+
+1. Vérifier la région du projet, les sauvegardes et la disponibilité du nom ateliers_michel. Depuis la racine avec Node 24, générer le script avec `node supabase/installation.mjs > installation.sql`. Coller le contenu dans SQL Editor et lancer une seule fois avec le rôle administrateur. Le script combine migration et données fictives dans une transaction. Il refuse un schéma contenant déjà des relations ou fonctions et un bucket homonyme. Aucun déplacement de données installées auparavant dans public. Ne pas lancer un reset du projet partagé.
+
+   Le résultat initial attendu est 22 tables, 22 avec RLS, 32 paramètres, 60 produits, 4 fournisseurs et stockage_prive vrai. Pour contrôler à nouveau, exécuter uniquement supabase/verification.sql. Ne pas relancer l’installation. Dans les réglages de la Data API, ajouter ateliers_michel à Exposed schemas en conservant toutes les entrées existantes. Ne pas modifier le chemin de recherche global.
+
+2. Auth est commun aux applications. Vérifier les déclencheurs sur auth.users et les droits des autres applications avant toute création de compte. Ne pas désactiver les inscriptions du projet et ne pas modifier ses redirections. Si une autre application ouvre ses données à tout compte connecté, corriger cette isolation ou utiliser un projet séparé avant de continuer. Créer trois utilisateurs dédiés confirmés, sans invitation, avec des mots de passe aléatoires distincts. Les adresses de démonstration sont anais@michel.example.com, nicolas@michel.example.com et bruno@michel.example.com. Si une adresse est déjà utilisée, interrompre cette étape et adapter le code de connexion. Ne jamais associer automatiquement un compte existant. Remplacer les trois identifiants ci-dessous par les UUID vérifiés dans Authentication > Users.
+
+```sql
+insert into ateliers_michel.profiles(id,agent) values
+('UUID_ANAIS'::uuid,'Anaïs'),
+('UUID_NICOLAS'::uuid,'Nicolas'),
+('UUID_BRUNO'::uuid,'Bruno');
+```
+
+3. Importer la branche de recette sur Vercel, framework Next.js, racine du dépôt, Node 24, installation npm ci et compilation npm run build. Vérifier la disponibilité de cdg1 (Paris). Définir côté serveur SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SESSION_SECRET et CRON_SECRET. Générer chaque secret séparément avec un générateur cryptographique de 32 octets minimum. Ne pas configurer les mots de passe locaux. GEMINI_API_KEY et GEMINI_MODEL sont facultatifs. Vérifier la politique réseau et le traitement des données avant activation.
+4. Déployer dans un projet de test isolé. Vérifier les six crons GET définis dans vercel.json sur le plan retenu. Chaque route exige Authorization Bearer suivi de CRON_SECRET. Les horaires Vercel sont en UTC, le brief de 07 h 30 UTC correspond à 08 h 30 en hiver et nécessite adaptation en été. L’édition d’un paramètre d’heure ne reprogramme pas Vercel.
+5. Vérifier la connexion HTTPS, le refus anonyme des API, le dépôt et retrait de pièces, Gaudin, le PDF, le blocage TVA, les droits et la v2. Vérifier le manifeste, le service worker et l’installation sur le téléphone cible. Ne pas charger de données réelles.
+6. Si un contrôle échoue, suspendre les tâches programmées, revenir au déploiement précédent et examiner les journaux sans données personnelles. Restaurer une sauvegarde séparée seulement après validation du propriétaire.
+
+## Audio en hébergement
+
+Définir ONNXRUNTIME_NODE_INSTALL_CUDA=skip pour l’installation npm. Ne pas embarquer .voix dans Vercel. Sur Vercel, le navigateur utilise Whisper Tiny quantifié via WebAssembly. Le premier usage dépend du téléchargement des poids Hugging Face et du moteur WASM. Vérifier cette étape sur le réseau cible, les ressources mémoire du téléphone, la permission micro en HTTPS et la transcription du fichier de test avant démonstration. La validation locale de Whisper Small sous Python ne couvre pas ce chemin. En cas d’indisponibilité, saisir manuellement le relevé.
+
+## Calcul d’itinéraire
+
+Configurer ORS_API_KEY côté serveur uniquement. Dans l’étape du trajet, le bouton de calcul transmet les adresses de départ et de destination à OpenRouteService. Utiliser uniquement des adresses fictives pour la démonstration. Vérifier les deux libellés proposés avant de confirmer. Les durées sont arrondies à la minute supérieure et la distance au dixième de kilomètre supérieur. En cas d’échec, saisir le trajet aller. La recette automatisée simule le géocodage et le trajet.

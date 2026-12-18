@@ -1,0 +1,162 @@
+{
+  "taux_horaire": {
+    "value": 53,
+    "unit": "€ HT/h",
+    "help": "Validé"
+  },
+  "heures_par_jour_poseur": {
+    "value": 7,
+    "unit": "h",
+    "help": "Validé"
+  },
+  "arrondi_duree": {
+    "value": 0.5,
+    "unit": "jour",
+    "help": "Demi-journée supérieure"
+  },
+  "adresse_depart": {
+    "value": "ZI La Sablonnière, Le Lion-d'Angers",
+    "unit": "",
+    "help": "Validé"
+  },
+  "franchise_trajet_min": {
+    "value": 45,
+    "unit": "min",
+    "help": "Par trajet, aller et retour"
+  },
+  "cout_km": {
+    "value": 0.65,
+    "unit": "€/km",
+    "help": "Par véhicule, remplace l'ancien forfait de 12,50 €"
+  },
+  "poseurs_par_vehicule": {
+    "value": 2,
+    "unit": "",
+    "help": "À confirmer (2 ou 3)"
+  },
+  "vehicule_materiel_lourd": {
+    "value": 1,
+    "unit": "",
+    "help": "Véhicule en plus si matériel lourd"
+  },
+  "seuil_grand_deplacement_min": {
+    "value": 90,
+    "unit": "min",
+    "help": "Aller, chantier de plusieurs jours → chiffrage manuel"
+  },
+  "restauration_horaire": {
+    "value": 2,
+    "unit": "€ HT/h/pers",
+    "help": "Validé"
+  },
+  "restauration_inclut_trajet": {
+    "value": true,
+    "unit": "",
+    "help": "À confirmer"
+  },
+  "surcharge_energetique": {
+    "value": 3.5,
+    "unit": "%",
+    "help": "Validé, revue tous les 6 mois"
+  },
+  "maj_etage_sans_ascenseur": {
+    "value": 15,
+    "unit": "%",
+    "help": "Règle de calcul à la date du devis"
+  },
+  "maj_centre_ville": {
+    "value": 10,
+    "unit": "%",
+    "help": "Règle de calcul à la date du devis"
+  },
+  "plafond_majorations": {
+    "value": 30,
+    "unit": "%",
+    "help": "Au-delà : « Visite technique nécessaire »"
+  },
+  "depose_suggeree": {
+    "value": 25,
+    "unit": "% du temps de pose",
+    "help": "Suggestion, le commercial corrige"
+  },
+  "location_grue": {
+    "value": 1400,
+    "unit": "€ HT",
+    "help": "Hors charge"
+  },
+  "echafaudage": {
+    "value": null,
+    "unit": "€ HT",
+    "help": "À saisir par l'admin"
+  },
+  "nacelle": {
+    "value": null,
+    "unit": "€ HT",
+    "help": "À saisir par l'admin"
+  },
+  "robot_ventouse": {
+    "value": null,
+    "unit": "€ HT",
+    "help": "À saisir par l'admin"
+  },
+  "habillage_prix_ml": {
+    "value": 18,
+    "unit": "€ HT/ml",
+    "help": "Fictif"
+  },
+  "habillage_forfait_h": {
+    "value": 0.5,
+    "unit": "h",
+    "help": "Par menuiserie"
+  },
+  "habillage_h_par_ml": {
+    "value": 0.1,
+    "unit": "h/ml",
+    "help": "Règle de calcul à la date du devis"
+  },
+  "tolerance_habillage_mm": {
+    "value": 60,
+    "unit": "mm par côté",
+    "help": "Règle de calcul à la date du devis"
+  },
+  "majoration_sur_mesure": {
+    "value": 15,
+    "unit": "%",
+    "help": "Fictif"
+  },
+  "seuil_revision_pct": {
+    "value": 5,
+    "unit": "% du total TTC",
+    "help": "Règle de calcul à la date du devis"
+  },
+  "plafond_absorption_ht": {
+    "value": 150,
+    "unit": "€ HT",
+    "help": "Fictif"
+  },
+  "validite_devis_jours": {
+    "value": 30,
+    "unit": "jours",
+    "help": "Règle de calcul à la date du devis"
+  },
+  "relances_jours": {
+    "value": [3, 7, 14, 25],
+    "unit": "jours après envoi",
+    "help": "Règle de calcul à la date du devis"
+  },
+  "heure_rappel_matin": {
+    "value": "08:30",
+    "unit": "",
+    "help": "Règle de calcul à la date du devis"
+  },
+  "frequence_question_fournisseurs": {
+    "value": "mensuelle",
+    "unit": "",
+    "help": "Règle de calcul à la date du devis"
+  },
+  "tva_taux": {
+    "value": [5.5, 10, 20],
+    "unit": "%",
+    "help": "Règle de calcul à la date du devis"
+  }
+}

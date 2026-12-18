@@ -1,0 +1,338 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, Page, APIRequestContext } from "@playwright/test";
+async function login(page: Page) {
+  await page.goto("/");
+  await page.locator("input").fill(process.env.DEMO_ANAIS!);
+  await page.getByText("Se connecter").click();
+  await expect(page.getByText("Bonjour, Anaïs")).toBeVisible();
+}
+const post = (r: APIRequestContext, action: string, b = {}) =>
+  r.post("/api/desk", { headers: { "x-michel": "1" }, data: { action, ...b } });
+for (const width of [1440, 375])
+  test("Gaudin " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await login(page);
+    expect(
+      await page.evaluate(() => document.body.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.locator(".entry").filter({ hasText: "Gaudin" }).first().click();
+    await page.getByText(/Ouvrir le relevé|Créer une version/).click();
+    await page.getByText("Structurer le relevé").click();
+    for (let n = 0; n < 3; n++) {
+      await page.getByText("Continuer").click();
+      expect(
+        await page.evaluate(() => document.body.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+    }
+    await page.getByText("Valider et prévisualiser").click();
+    const send = page.getByText("Simuler l’envoi");
+    await expect(send).toBeDisabled({ timeout: 15000 });
+    await expect(async () => {
+      await page
+        .getByRole("checkbox", { name: /Je valide/ })
+        .check({ timeout: 2000 });
+    }).toPass({ timeout: 8000 });
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(page.getByText("Envoi simulé enregistré")).toBeVisible();
+    const pdf = await page.request.get("/api/pdf?id=1&v=1");
+    const text = execFileSync("pdftotext", ["-", "-"], {
+      input: await pdf.body(),
+      encoding: "utf8",
+    });
+    expect(text).toContain("Bon pour accord");
+    expect(text).toContain("Formulaire de rétractation");
+    expect(text).not.toMatch(/remise|accord fournisseur/i);
+    expect(text).toContain("1 sur 2");
+    expect(text).toContain("2 sur 2");
+    const match = text.match(/DEV-(\d{4})-(\d{2})(\d{2})-/);
+    expect(match).toBeTruthy();
+    expect(text).toContain(match![3] + "/" + match![2] + "/" + match![1]);
+    expect((await pdf.body()).subarray(0, 4).toString()).toBe("%PDF");
+  });
+test("accès et délégation", async ({ request: r }) => {
+  expect((await post(r, "read")).status()).toBe(401);
+  const login = (user: string) =>
+    post(r, "login", {
+      user,
+      password:
+        user === "Anaïs"
+          ? process.env.DEMO_ANAIS
+          : user === "Bruno"
+            ? process.env.DEMO_BRUNO
+            : process.env.DEMO_NICOLAS,
+    });
+  await login("Anaïs");
+  const call = () => post(r, "call", { id: 2, text: "Rappel" });
+  expect((await call()).status()).toBe(403);
+  await login("Nicolas");
+  expect((await call()).status()).toBe(200);
+  await login("Bruno");
+  expect(
+    (
+      await post(r, "delegate", { id: 2, agent: "Anaïs", until: "2099-12-31" })
+    ).status(),
+  ).toBe(200);
+  await login("Anaïs");
+  expect((await call()).status()).toBe(200);
+});
+test("cron protégé et idempotent", async ({ request: r }) => {
+  const url = "/api/jobs/morning-brief";
+  expect((await r.get(url)).status()).toBe(401);
+  for (const changed of [true, false])
+    expect(
+      await (
+        await r.get(url, {
+          headers: { authorization: "Bearer " + process.env.CRON_SECRET },
+        })
+      ).json(),
+    ).toEqual({ changed });
+});
+test("prix indicatif, confirmation, v2", async ({ request: r }) => {
+  await post(r, "login", {
+    user: "Anaïs",
+    password: process.env.DEMO_ANAIS,
+  });
+  const file = async () =>
+    (await (await post(r, "read")).json()).files.find(
+      (f: { id: number }) => f.id === 5,
+    );
+  const { initial } = await import("../src/modules/model");
+  const { price } = await import("../src/modules/pricing");
+  const input = {
+    ...initial,
+    lines: [{ qty: 1, ref: "KL-FEN-ALU-01", w: 2000, h: 1800 }],
+  };
+  const send = async (version: number, force: boolean, a = input) => {
+    const at = Date.now();
+    const preview = await r.post("/api/pdf", {
+      headers: { "x-michel": "1" },
+      data: { id: 5, input: a, version, at },
+    });
+    expect(preview.status()).toBe(200);
+    return post(r, "send", {
+      proof: preview.headers()["x-approval"],
+      id: 5,
+      input: a,
+      total: price(a).total,
+      version,
+      accept: true,
+      force,
+      at,
+    });
+  };
+  expect((await send(0, false)).status()).toBe(400);
+  expect((await send(0, true)).status()).toBe(200);
+  const first = (await file()).quotes[0];
+  expect((await post(r, "confirm", { id: 5, prices: [280000] })).status()).toBe(
+    200,
+  );
+  expect((await send(1, false, (await file()).draft)).status()).toBe(200);
+  expect((await file()).quotes[0]).toEqual(first);
+  expect((await file()).quotes[1].version).toBe(2);
+});
+test("fichier privé, session et suppression", async ({ request: r }) => {
+  const url = "/api/media?id=1";
+  expect((await r.get(url)).status()).toBe(401);
+  expect(
+    (
+      await post(r, "login", {
+        user: "Bruno",
+        password: process.env.DEMO_ANAIS,
+      })
+    ).status(),
+  ).toBe(401);
+  await post(r, "login", { user: "Anaïs", password: process.env.DEMO_ANAIS });
+  const data = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const response = await r.post(url + "&type=photo", {
+    headers: { "x-michel": "1", "content-type": "image/png" },
+    data,
+  });
+  expect(response.status()).toBe(200);
+  const path = url + "&key=" + (await response.json())[0];
+  expect(await (await r.get(path)).body()).toEqual(data);
+  expect(
+    (await r.delete(path, { headers: { "x-michel": "1" } })).status(),
+  ).toBe(200);
+  expect((await r.get(path)).status()).toBe(404);
+});
+test("TVA réduite et preuve de prévisualisation", async ({ request: r }) => {
+  await post(r, "login", { user: "Anaïs", password: process.env.DEMO_ANAIS });
+  const { initial } = await import("../src/modules/model");
+  const { price } = await import("../src/modules/pricing");
+  const input = {
+    ...initial,
+    lines: [{ ref: "KL-FEN-ALU-01", w: 1200, h: 1150, qty: 1 }],
+    old: true,
+    tax: 5.5,
+  };
+  const data = {
+    id: 3,
+    at: Date.now(),
+    input,
+    version: 0,
+    total: price(input).total,
+    accept: true,
+  };
+  const preview = await r.post("/api/pdf", {
+    headers: { "x-michel": "1" },
+    data,
+  });
+  expect(preview.status()).toBe(200);
+  const legal = execFileSync("pdftotext", ["-", "-"], {
+    input: await preview.body(),
+    encoding: "utf8",
+  }).replace(/\s+/g, " ");
+  for (const mention of [
+    "SIRET",
+    "RGE",
+    "Médiateur",
+    "Garanties",
+    "14 jours",
+    "Formulaire de rétractation",
+    "Non compris",
+    "raccordements",
+    "Attestation de TVA réduite",
+    "Bon pour accord",
+    "Total TTC",
+  ])
+    expect(legal).toContain(mention);
+  expect(legal.match(/conserver les pièces remplacées/g)).toHaveLength(1);
+  const proof = preview.headers()["x-approval"];
+  expect((await post(r, "send", { ...data, proof })).status()).toBe(400);
+  expect((await post(r, "send", { ...data, attest: true })).status()).toBe(400);
+  expect(
+    (await post(r, "send", { ...data, proof, attest: true })).status(),
+  ).toBe(200);
+  expect(
+    (await post(r, "send", { ...data, proof, attest: true })).status(),
+  ).toBe(409);
+});
+test("transcription française relue avant intégration", async ({ page }) => {
+  test.setTimeout(150000);
+  await login(page);
+  await page.locator(".entry").filter({ hasText: "Gaudin" }).first().click();
+  await page.getByText(/Ouvrir le relevé|Créer une version/).click();
+  const note = page.getByLabel("Note de chantier");
+  const before = await note.inputValue();
+  await page
+    .getByLabel("Importer et transcrire")
+    .setInputFiles("tests/fixtures/chantier.mp3");
+  const transcript = page.getByLabel("Transcription à relire");
+  await expect(transcript).toHaveValue(/fenêtres|salon/i, { timeout: 120000 });
+  expect(await note.inputValue()).toBe(before);
+  await transcript.fill("Deux fenêtres dans le salon, à contrôler.");
+  await page.getByText("Ajouter au relevé").click();
+  await expect(note).toHaveValue(/Deux fenêtres dans le salon/);
+  const saved = await (await post(page.request, "read")).json();
+  expect(saved.files[0].note).toContain("Deux fenêtres dans le salon");
+});
+test("illustration privée conservée sur la ligne et dans le PDF envoyé", async ({
+  page,
+}) => {
+  await login(page);
+  await page.locator(".entry").filter({ hasText: "Gaudin" }).first().click();
+  await page.getByText(/Ouvrir le relevé|Créer une version/).click();
+  await page.getByText("Structurer le relevé").click();
+  const image = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page.getByLabel("Importer une photo du produit").first().setInputFiles({
+    name: "produit.png",
+    mimeType: "image/png",
+    buffer: image,
+  });
+  await expect(page.getByText("Retirer du devis")).toHaveCount(1);
+  for (let n = 0; n < 3; n++) await page.getByText("Continuer").click();
+  await expect(page.getByAltText("Illustration du produit")).toHaveCount(1);
+  await page.getByText("Valider et prévisualiser").click();
+  await expect(async () => {
+    await page
+      .getByRole("checkbox", { name: /Je valide/ })
+      .check({ timeout: 2000 });
+  }).toPass({ timeout: 10000 });
+  await page.getByText("Simuler l’envoi").click();
+  await expect(page.getByText("Envoi simulé enregistré")).toBeVisible();
+  const r = page.request;
+  const quote = (await (await post(r, "read")).json()).files[0].quotes.at(-1);
+  const key = quote.input.lines[0].photo;
+  expect(key).toMatch(/^photo-/);
+  expect(quote.input.lines[1].photo).toBeUndefined();
+  const pdf = await r.get("/api/pdf?id=1&v=" + quote.version);
+  expect(
+    execFileSync("pdfimages", ["-list", "-"], {
+      input: await pdf.body(),
+      encoding: "utf8",
+    }),
+  ).toMatch(/image\s+1\s+1/);
+  expect(
+    (
+      await r.delete("/api/media?id=1&key=" + key, {
+        headers: { "x-michel": "1" },
+      })
+    ).status(),
+  ).toBe(409);
+  const data = { id: 3, at: Date.now(), input: quote.input, version: 1 };
+  const other = (await (await post(r, "read")).json()).files[2];
+  data.version = other.quotes.length;
+  expect(
+    (await r.post("/api/pdf", { headers: { "x-michel": "1" }, data })).status(),
+  ).toBe(400);
+});
+test("Absence, rendez-vous et classement des fournisseurs", async ({
+  request: r,
+}) => {
+  await post(r, "login", { user: "Anaïs", password: process.env.DEMO_ANAIS });
+  const data = { start: "2101-03-14", end: "2101-03-15" };
+  const rdv = { id: 1, date: data.start, time: "14:30", kind: "Pose" };
+  const rank = {
+    family: "Fenêtre",
+    order: ["Millet", "Deceuninck", "K-Line", "Bubendorff/Somfy"],
+  };
+  expect((await post(r, "priorities", rank)).status()).toBe(403);
+  expect((await post(r, "absence", data)).ok()).toBeTruthy();
+  expect((await post(r, "appointment", rdv)).ok()).toBeFalsy();
+  expect(
+    (await post(r, "absence", { ...data, cancel: true })).ok(),
+  ).toBeTruthy();
+  expect((await post(r, "appointment", rdv)).ok()).toBeTruthy();
+  await post(r, "login", { user: "Bruno", password: process.env.DEMO_BRUNO });
+  expect((await post(r, "priorities", rank)).ok()).toBeTruthy();
+  expect((await (await post(r, "read")).json()).priorities["Fenêtre"]).toEqual(
+    rank.order,
+  );
+});
+test("Appel conservé et CA signé rapproché des dossiers", async ({ page }) => {
+  const r = page.request;
+  await post(r, "login", { user: "Bruno", password: process.env.DEMO_BRUNO });
+  expect(
+    (await post(r, "call", { id: 4, text: "Rappel pour le relevé" })).ok(),
+  ).toBeTruthy();
+  await page.goto("/");
+  const { files, user } = (await (await post(r, "read")).json()) as {
+    files: import("../src/modules/model").FileData[];
+    user: string;
+  };
+  expect(user).toBe("Bruno");
+  expect(files.find((f) => f.id === 4)?.log[0]).toContain(
+    "Rappel pour le relevé",
+  );
+  const total = files
+    .filter(
+      (f) =>
+        f.status === "Signé" &&
+        f.quotes.length &&
+        f.quotes.at(-1)!.at >= Date.now() - 90 * 86400000,
+    )
+    .reduce((n, f) => n + f.quotes.at(-1)!.result.ht, 0);
+  const { money } = await import("../src/modules/pricing");
+  await page.getByText("Performances", { exact: true }).first().click();
+  await expect(
+    page.getByText("CA signé HT", { exact: true }).locator("..").locator("h2"),
+  ).toHaveText(money(total));
+  await expect(page.getByText("Suivi par mois d’envoi")).toBeVisible();
+});
