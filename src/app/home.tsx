@@ -2,6 +2,9 @@
 
 import { useState, useEffect } from "react";
 import {
+  Bell,
+  Search,
+  MapPin,
   PanelsTopLeft,
   FolderOpen,
   CalendarDays,
@@ -65,6 +68,9 @@ const tabs = [
   "Équipe",
 ];
 const icons = [
+  Bell,
+  Search,
+  MapPin,
   PanelsTopLeft,
   FolderOpen,
   CalendarDays,
@@ -79,7 +85,7 @@ function Brand() {
   return (
     <div className="brand">
       <Image
-        src="/michel.png"
+        src="/logo.svg"
         width={164}
         height={65}
         alt="Les Ateliers Michel"
@@ -98,6 +104,8 @@ const date = (s: string) =>
     month: "short",
   });
 export default function Home({ demo = false }: { demo?: boolean }) {
+  const [profile, chooseProfile] = useState("Anaïs"),
+    [filter, filterBy] = useState("Tous");
   const [desk, set] = useState<Desk>(),
     [loading, load] = useState(true),
     [error, err] = useState(""),
@@ -111,6 +119,16 @@ export default function Home({ demo = false }: { demo?: boolean }) {
     [board, toggle] = useState(false),
     [busy, wait] = useState(false);
   useEffect(() => {
+    const shortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        document.getElementById("search-v9")?.focus();
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+  useEffect(() => {
     api("read")
       .then(set)
       .catch(() => {})
@@ -118,6 +136,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
     navigator.serviceWorker?.register("/sw.js");
   }, []);
   function go(i: number) {
+    filterBy("Tous");
     plan("");
     route(i);
     select(0);
@@ -154,58 +173,102 @@ export default function Home({ demo = false }: { demo?: boolean }) {
       wait(false);
     }
   }
-  if (loading)
-    return <div className="login text-white">Chargement de votre espace…</div>;
+  if (loading) return <div className="login">Chargement de votre espace…</div>;
   if (!desk)
     return (
       <div className="login">
-        <form
-          className="panel stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            act("login", Object.fromEntries(new FormData(e.currentTarget)));
-          }}
-        >
-          <Brand />
-          <h1>Bienvenue</h1>
-          <p className="muted">
-            {demo
-              ? "Espace partagé · Chaque participant peut choisir les trois rôles."
-              : "Espace commercial"}
-          </p>
-          <label>
-            Votre profil
-            <select name="user">
-              {agents.map((a) => (
-                <option key={a}>{a}</option>
+        <div className="portal">
+          <div className="cover">
+            <Brand />
+            <div>
+              <b className="eyebrow">ESPACE COMMERCIAL</b>
+              <h1>
+                Du relevé
+                <br />
+                au devis.
+              </h1>
+              <p>Les Ateliers Michel · Angers</p>
+            </div>
+          </div>
+          <form
+            className="panel stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              act("login", {
+                user: profile,
+                ...Object.fromEntries(new FormData(e.currentTarget)),
+              });
+            }}
+          >
+            <h2>Choisissez votre profil</h2>
+            <div className="profiles">
+              {["Bruno", "Anaïs", "Nicolas"].map((name) => (
+                <button
+                  type="button"
+                  key={name}
+                  aria-pressed={profile === name}
+                  onClick={() => chooseProfile(name)}
+                >
+                  <span className="avatar">{name[0]}</span>
+                  <span className="grow">
+                    {name}
+                    <small>
+                      {name === "Bruno"
+                        ? "Administrateur · toute l’équipe"
+                        : (name === "Anaïs" ? "Commerciale" : "Commercial") +
+                          " · portefeuille personnel"}
+                    </small>
+                  </span>
+                  <ArrowRight />
+                </button>
               ))}
-            </select>
-          </label>
-          <label>
-            {demo ? "Code d’accès" : "Mot de passe"}
-            <input required type="password" name="password" />
-          </label>
-          {error && <p className="error notice">{error}</p>}
-          <B disabled={busy}>
-            {demo ? "Ouvrir l’espace" : "Se connecter"} <ArrowRight />
-          </B>
-        </form>
+            </div>
+            <label>
+              {demo ? "Code d’accès" : "Mot de passe"}
+              <input required type="password" name="password" />
+            </label>
+            {error && <p className="error notice">{error}</p>}
+            <B disabled={busy}>
+              {demo ? "Ouvrir l’espace" : "Se connecter"} <ArrowRight />
+            </B>
+          </form>
+        </div>
       </div>
     );
   const { files, user } = desk,
     admin = user === "Bruno",
     mine = files.filter((f) => allowed(f, user)),
-    today = mine.filter((f) => f.date === day()),
-    follow = mine.filter(followUp),
+    today = mine
+      .filter((f) => f.date === day())
+      .sort((a, b) => (a.time ?? "09:00").localeCompare(b.time ?? "09:00")),
+    follow = mine.filter((f) => followUp(f)),
     pending = mine.filter((f) => f.supplier === "Prix à confirmer"),
     f = files.find((f) => f.id === selected),
     w = files.find((f) => f.id === wizard);
   const visible = (
-    tab === 0 ? today : tab === 3 ? follow : tab === 4 ? pending : files
+    tab === 0
+      ? mine.filter(
+          (f) =>
+            filter === "Tous" ||
+            (filter === "À relancer"
+              ? follow.includes(f)
+              : filter === "Prix à confirmer"
+                ? pending.includes(f)
+                : filter === "En cours"
+                  ? ["Envoyé", "Relancé", "En contrôle"].includes(f.status)
+                  : filter === "Brouillons"
+                    ? f.status === "Brouillon"
+                    : f.status === "Signé"),
+        )
+      : tab === 3
+        ? follow
+        : tab === 4
+          ? pending
+          : files
   ).filter(
     (f) =>
       (!owner || f.owner === owner) &&
-      [f.name, f.contact, f.phone, f.address]
+      [f.name, f.contact, f.phone, f.address, ...f.quotes.map(numberOf)]
         .join(" ")
         .toLowerCase()
         .includes(search.toLowerCase()),
@@ -220,6 +283,11 @@ export default function Home({ demo = false }: { demo?: boolean }) {
       >
         <Icon />
         {tabs[i]}
+        {(i === 3 || i === 4) && (
+          <span className="tag warn counter">
+            {i === 3 ? follow.length : pending.length}
+          </span>
+        )}
       </button>
     );
   }
@@ -249,18 +317,41 @@ export default function Home({ demo = false }: { demo?: boolean }) {
       </button>
     );
   }
-  const stats: [string, number, number][] = [
-    ["Visites du jour", today.length, 2],
-    ["Relances", follow.length, 3],
-    ["Prix à confirmer", pending.length, 4],
-    ["Dossiers", mine.length, 1],
+  const next = today[0],
+    sent = mine.filter((f) => f.quotes.length),
+    won = sent.filter((f) => f.status === "Signé");
+  const net = (list: FileData[]) =>
+    money(list.reduce((sum, f) => sum + f.quotes.at(-1)!.result.ht, 0));
+  const stats = [
+    ["Devis envoyés", String(sent.length), "Toutes les versions regroupées"],
+    [
+      "Transformation",
+      sent.length ? Math.round((100 * won.length) / sent.length) + " %" : "—",
+      won.length + " signé(s) sur " + sent.length,
+    ],
+    ["Signé HT", net(won), "Sur le portefeuille"],
+    [
+      "En attente HT",
+      net(sent.filter((f) => ["Envoyé", "Relancé"].includes(f.status))),
+      "Envoyés et relancés",
+    ],
   ];
   const title = tabs[tab] || ["Nouveau contact", "Menu"][tab - 9];
   return (
     <>
       <aside>
         <Brand />
-        {tabs.map((_, i) => (i < 6 || i === 8 || admin ? menu(i) : null))}
+        <small className="eyebrow">MON ESPACE</small>
+        {[0, 2, 1, 3].map(menu)}
+        <small className="eyebrow">PILOTAGE</small>
+        {[4, 5].map(menu)}
+        {admin && (
+          <>
+            <small className="eyebrow">ENTREPRISE</small>
+            {[6, 7].map(menu)}
+          </>
+        )}
+        {menu(8)}
         <div className="mt-auto row">
           <span className="avatar">{user[0]}</span>
           <div>
@@ -275,14 +366,57 @@ export default function Home({ demo = false }: { demo?: boolean }) {
       </aside>
       <main>
         <header>
-          <span className="desktop muted">
-            Espace commercial　 /　 <b>{w ? "Nouveau devis" : title}</b>
-          </span>
-          <b className="mobile">Ateliers Michel</b>
-          <span className="tag">{user}</span>
           <button aria-label="Menu" className="mobile" onClick={() => go(10)}>
             <Menu />
           </button>
+          <div className="mobile">
+            <Brand />
+          </div>
+          {!w && (
+            <>
+              <div className="desktop quick">
+                <Search />
+                <input
+                  id="search-v9"
+                  aria-label="Recherche globale"
+                  type="search"
+                  value={search}
+                  placeholder="Rechercher un client, un devis…"
+                  onChange={(e) => {
+                    find(e.target.value);
+                    route(1);
+                    chooseOwner("");
+                    toggle(false);
+                  }}
+                />
+                <kbd>Ctrl K</kbd>
+              </div>
+              <button
+                className="mobile"
+                aria-label="Rechercher"
+                onClick={() => go(1)}
+              >
+                <Search />
+              </button>
+              <button
+                className="bell"
+                aria-label="Voir les priorités"
+                onClick={() => {
+                  go(0);
+                  setTimeout(
+                    () => document.getElementById("brief")?.scrollIntoView(),
+                    50,
+                  );
+                }}
+              >
+                <Bell />
+                {!!(pending.length + follow.length) && <i />}
+              </button>
+              <B className="desktop" onClick={() => go(9)}>
+                <Plus /> Nouveau relevé
+              </B>
+            </>
+          )}
         </header>
         {(error || msg) && (
           <button
@@ -314,46 +448,130 @@ export default function Home({ demo = false }: { demo?: boolean }) {
             />
           ) : (
             <>
-              <div className="spread">
+              <div className="spread heading9">
                 <div>
-                  <p className="eyebrow">
-                    {new Date().toLocaleDateString("fr-FR", {
-                      timeZone: "Europe/Paris",
-                      weekday: "long",
-                      day: "numeric",
-                      month: "long",
-                    })}
-                  </p>
                   <h1>{tab === 0 ? "Bonjour, " + user : title}</h1>
+                  {tab === 0 && (
+                    <p className="muted desktop">
+                      Voici vos rendez-vous et les dossiers à traiter
+                      aujourd’hui.
+                    </p>
+                  )}
                 </div>
-                {tab < 3 && (
-                  <B onClick={() => go(9)}>
-                    <Plus />
-                    {tab === 2 ? "Planifier une visite" : "Nouveau contact"}
-                  </B>
+                {tab === 0 ? (
+                  <small className="row">
+                    <CalendarDays />
+                    {day().split("-").reverse().join("/")}
+                  </small>
+                ) : (
+                  tab < 3 && (
+                    <B onClick={() => go(9)}>
+                      <Plus />
+                      {tab === 2 ? "Planifier une visite" : "Nouveau contact"}
+                    </B>
+                  )
                 )}
               </div>
               {tab === 0 && (
-                <div className="stats">
-                  {stats.map(([label, n, i]) => {
-                    const Icon = icons[i];
-                    return (
+                <>
+                  <div className="split">
+                    <section className="panel hero stack">
+                      <small className="eyebrow">
+                        {next
+                          ? "● PROCHAINE VISITE · " + (next.time ?? "09:00")
+                          : "AGENDA"}
+                      </small>
+                      <h2>{next?.name ?? "Aucune visite"}</h2>
+                      <p className="row">
+                        <MapPin />
+                        {next?.address ?? "Créneau libre"}
+                      </p>
+                      <small>{next?.owner ?? "Relevé sur place"}</small>
                       <button
-                        className="panel spread text-left"
-                        key={i}
-                        onClick={() => go(i)}
+                        onClick={() =>
+                          next
+                            ? ["Signé", "Refusé"].includes(next.status) ||
+                              next.supplier === "Prix à confirmer"
+                              ? select(next.id)
+                              : edit(next.id)
+                            : go(9)
+                        }
                       >
-                        <span>
-                          <span className="muted">{label}</span>
-                          <span className="block metric">{n}</span>
-                        </span>
-                        <span className="symbol">
-                          <Icon />
-                        </span>
+                        {next ? "Accéder au relevé" : "Nouveau contact"}
+                        <ArrowRight />
                       </button>
-                    );
-                  })}
-                </div>
+                    </section>
+                    <section className="panel brief" id="brief">
+                      <div className="spread">
+                        <h2>À traiter ce matin</h2>
+                        <details>
+                          <summary>Brief</summary>
+                          {[...new Set([...today, ...follow, ...pending])].map(
+                            (a) => (
+                              <button key={a.id} onClick={() => select(a.id)}>
+                                {a.name} · {a.owner} · {a.phone}
+                                {a.requestedAt &&
+                                a.supplier === "Prix à confirmer"
+                                  ? " · " +
+                                    Math.max(
+                                      0,
+                                      Math.floor(
+                                        (Date.parse(day()) -
+                                          Date.parse(
+                                            day(new Date(a.requestedAt)),
+                                          )) /
+                                          86400000,
+                                      ),
+                                    ) +
+                                    " j d’attente"
+                                  : ""}
+                              </button>
+                            ),
+                          )}
+                          {desk.alerts.slice(0, 4).map((a, i) => (
+                            <small key={i}>{a}</small>
+                          ))}
+                        </details>
+                      </div>
+                      <button onClick={() => go(2)}>
+                        <CalendarDays />
+                        <span>
+                          Prochaine visite
+                          <small>{next?.name ?? "Voir l’agenda"}</small>
+                        </span>
+                        <ChevronRight />
+                      </button>
+                      <button onClick={() => go(3)}>
+                        <Phone />
+                        <span>
+                          {follow.length} appel(s) client
+                          <small>Relances prévues et en retard</small>
+                        </span>
+                        <ChevronRight />
+                      </button>
+                      <button onClick={() => go(4)}>
+                        <Truck />
+                        <span>
+                          {pending.length} prix à confirmer
+                          <small>Suivi des fournisseurs</small>
+                        </span>
+                        <ChevronRight />
+                      </button>
+                    </section>
+                  </div>
+                  <div className="stats metrics9">
+                    {stats.map(([label, value, hint], i) => (
+                      <div className="panel" key={label}>
+                        <small className="row">
+                          <ChartColumn />
+                          {label}
+                        </small>
+                        <strong>{value}</strong>
+                        <small>{i === 0 ? "Sur le portefeuille" : hint}</small>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
               {tab === 0 &&
                 mine
@@ -376,16 +594,21 @@ export default function Home({ demo = false }: { demo?: boolean }) {
                     </button>
                   ))}
               {[0, 1, 3, 4].includes(tab) && (
-                <div className={tab === 0 ? "split" : ""}>
+                <div className={tab === 0 ? "tracking" : ""}>
                   <section className="panel stack">
                     <div className="spread">
                       <h2>
-                        {tab === 0 ? "Visites du jour" : title} ·{" "}
+                        {tab === 0 ? "Suivi des dossiers" : title} ·{" "}
                         {visible.length}
                       </h2>
                       {tab === 0 ? (
-                        <button onClick={() => go(2)}>
-                          Agenda <ArrowRight />
+                        <button
+                          onClick={() => {
+                            go(1);
+                            toggle(true);
+                          }}
+                        >
+                          Voir le pipeline <ArrowRight />
                         </button>
                       ) : tab === 1 ? (
                         <button onClick={() => toggle(!board)}>
@@ -393,7 +616,27 @@ export default function Home({ demo = false }: { demo?: boolean }) {
                         </button>
                       ) : null}
                     </div>
-                    {admin && tab !== 0 && (
+                    {tab === 0 && (
+                      <div className="filters9">
+                        {[
+                          "Tous",
+                          "À relancer",
+                          "Prix à confirmer",
+                          "Signés",
+                          "En cours",
+                          "Brouillons",
+                        ].map((t) => (
+                          <button
+                            key={t}
+                            aria-pressed={filter === t}
+                            onClick={() => filterBy(t)}
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {admin && (
                       <select
                         aria-label="Responsable du dossier"
                         value={owner}
@@ -438,34 +681,6 @@ export default function Home({ demo = false }: { demo?: boolean }) {
                       <div>{visible.map(entry)}</div>
                     )}
                   </section>
-                  {tab === 0 && (
-                    <section className="stack">
-                      <div className="panel hero stack">
-                        <small>PROCHAINE ACTION</small>
-                        <h2>{today[0]?.name || "Préparer une visite"}</h2>
-                        <small>
-                          {today[0]?.address || "Votre journée est libre"}
-                        </small>
-                        <button
-                          onClick={() =>
-                            today[0] ? select(today[0].id) : go(9)
-                          }
-                        >
-                          Ouvrir <ArrowRight />
-                        </button>
-                      </div>
-                      <div className="panel stack">
-                        <h2>À suivre</h2>
-                        {[...pending, ...follow].map(entry)}
-                        {!pending.length && !follow.length && (
-                          <p>Tout est à jour.</p>
-                        )}
-                        {desk.alerts.slice(0, 4).map((a) => (
-                          <small key={a}>{a}</small>
-                        ))}
-                      </div>
-                    </section>
-                  )}
                 </div>
               )}
               {tab === 2 && (
@@ -601,12 +816,12 @@ export default function Home({ demo = false }: { demo?: boolean }) {
       </main>
       <nav>
         {menu(0)}
-        {menu(1)}
-        <B onClick={() => go(1)}>
-          <ClipboardPen />
-          Relevé
-        </B>
         {menu(2)}
+        <B onClick={() => go(9)}>
+          <ClipboardPen />
+          Nouveau relevé
+        </B>
+        {menu(1)}
         <button onClick={() => go(10)}>
           <Menu />
           Menu
@@ -713,6 +928,45 @@ function Drawer({
                     : "Ouvrir le relevé"}
               </B>
             )}
+            <details>
+              <summary>Modifier les coordonnées</summary>
+              <form
+                key={JSON.stringify([f.name, f.phone, f.address, f.contact])}
+                className="stack"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const node = e.currentTarget;
+                  if (
+                    await act("contact", Object.fromEntries(new FormData(node)))
+                  )
+                    node.closest("details")?.removeAttribute("open");
+                }}
+              >
+                {(
+                  [
+                    ["name", "Nom", "text"],
+                    ["contact", "Courriel", "email"],
+                    ["phone", "Téléphone", "tel"],
+                    ["address", "Adresse", "text"],
+                  ] as const
+                ).map(([field, label, type]) => (
+                  <label key={field}>
+                    {label}
+                    <input
+                      required
+                      maxLength={200}
+                      type={type}
+                      name={field}
+                      defaultValue={f[field]}
+                    />
+                  </label>
+                ))}
+                <small>
+                  Les devis déjà envoyés conservent leurs coordonnées d’origine.
+                </small>
+                <B>Enregistrer les coordonnées</B>
+              </form>
+            </details>
             <details>
               <summary>Planifier ou modifier un rendez-vous</summary>
               <form

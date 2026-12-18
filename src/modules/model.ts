@@ -29,6 +29,7 @@ export function numberOf(q: Quote) {
   );
 }
 export type Quote = {
+  preferred?: boolean[];
   dossier?: number;
   visit?: string;
   creationMs?: number;
@@ -131,6 +132,7 @@ export function seed(): State {
               lines: [
                 {
                   ref: p.ref,
+                  feasible: true,
                   w: p.w + (i === 5 || i === 6 ? 450 : 0),
                   h: p.h,
                   qty: 1,
@@ -228,7 +230,10 @@ export function run(state: State, job: string, now = new Date()) {
         (!f.callback || f.callback.date <= day(now)) &&
         q.params.relances_jours.includes(Math.floor(age)) &&
         ["Envoyé", "Relancé"].includes(f.status)) ||
-      (job === "morning-brief" && f.date === day(now)) ||
+      (job === "morning-brief" &&
+        (events(f).some((a) => a.date === day(now)) ||
+          followUp(f, day(now)) ||
+          f.supplier === "Prix à confirmer")) ||
       (job === "supplier-confirmations" && f.supplier === "Prix à confirmer")
     ) {
       if (job === "follow-ups") {
@@ -241,7 +246,7 @@ export function run(state: State, job: string, now = new Date()) {
           " · " +
           ({
             "follow-ups": "Relance à effectuer",
-            "morning-brief": "Visite du jour",
+            "morning-brief": "Brief du jour",
             "supplier-confirmations": "Confirmation attendue",
           }[job] ?? job),
       );
@@ -281,16 +286,31 @@ export function events(f: FileData): Appointment[] {
     list.push(f.callback);
   return list;
 }
-export function followUp(f: FileData) {
+export function followUp(f: FileData, date = day()) {
   return (
     !["Refusé", "Signé", "Expiré"].includes(f.status) &&
     (f.callback
-      ? f.callback.date <= day()
+      ? f.callback.date <= date
       : f.status === "Relancé" && !f.lastCall)
   );
 }
 export const vendors = ["K-Line", "Deceuninck", "Bubendorff/Somfy", "Millet"];
 export const families = ["Fenêtre", "Porte", "Baie", "Volet", "Agencement"];
+export function agreementExpired(vendor: string, date = day()) {
+  return vendor === "Millet" && date > "2026-06-30";
+}
+export function preferredVendor(
+  name: string,
+  priorities: State["priorities"],
+  date = day(),
+) {
+  const family = category(name);
+  return (priorities?.[family] ?? vendors).find(
+    (v) =>
+      !agreementExpired(v, date) &&
+      catalog.some((p) => category(p.name) === family && p.vendor === v),
+  );
+}
 export function category(name: string) {
   return families.find((f) => name.startsWith(f)) ?? "Agencement";
 }

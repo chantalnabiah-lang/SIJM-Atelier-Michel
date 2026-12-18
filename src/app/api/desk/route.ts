@@ -1,6 +1,6 @@
 import { SimulatedProDevis } from "@/modules/prodevis";
 import { OpenRouteService } from "@/modules/routing";
-import { vendors, families } from "@/modules/model";
+import { preferredVendor, vendors, families } from "@/modules/model";
 import { approval, authenticPrices } from "@/modules/approval";
 import { NextRequest, NextResponse } from "next/server";
 import { events, agents, allowed, seed, day, current } from "@/modules/model";
@@ -211,6 +211,44 @@ export async function POST(req: NextRequest) {
             );
           }
         }
+        case "contact": {
+          const contact = z
+            .email()
+            .max(200)
+            .parse(b.contact.trim().toLowerCase());
+          const phone = short.parse(b.phone);
+          if (
+            !/^\+?[0-9 .()-]+$/.test(phone) ||
+            phone.replace(/\D/g, "").length < 6
+          )
+            return fail("Numéro de téléphone invalide");
+          if (
+            state.files.some(
+              (other) =>
+                other.id !== f.id &&
+                (other.contact.toLowerCase() === contact ||
+                  other.phone.replace(/\D/g, "") === phone.replace(/\D/g, "")),
+            )
+          )
+            return fail("Coordonnées déjà enregistrées", 409);
+          Object.assign(f, {
+            contact,
+            phone,
+            name: short.parse(b.name),
+            address: short.parse(b.address),
+          });
+          event = "Coordonnées mises à jour";
+          break;
+        }
+        case "reject": {
+          if (
+            b.version !== f.quotes.length ||
+            ["Signé", "Refusé"].includes(f.status)
+          )
+            return fail("Version indisponible", 409);
+          event = "Fiche rejetée · " + short.parse(b.reason);
+          break;
+        }
         case "note":
           f.note = z.string().trim().min(1).max(2000).parse(b.text);
           event = "Relevé relu et enregistré";
@@ -289,7 +327,12 @@ export async function POST(req: NextRequest) {
             const date = z.iso.date().parse(b.date),
               hour = time.parse(b.time),
               kind = z.enum(["Visite", "Rappel", "Pose"]).parse(b.kind);
-            if (conflict(f.owner, date, hour, f.id))
+            if (
+              conflict(f.owner, date, hour, f.id) ||
+              events(f).some(
+                (a) => a.kind !== kind && a.date === date && a.time === hour,
+              )
+            )
               return fail("Créneau occupé. Choisissez une autre heure.", 409);
             if (unavailable(date))
               return fail(
@@ -342,7 +385,32 @@ export async function POST(req: NextRequest) {
             (result.taxes.some((t) => t.rate < 20) && b.attest !== true)
           )
             return fail("Contrôle ou validation manquante");
+          const preferred = input.lines.map((l) => {
+            const product = dimension(l, params).product;
+            return (
+              preferredVendor(product.name, state.priorities) === product.vendor
+            );
+          });
+          const baseline = f.draft ?? last?.input;
+          const changed = baseline
+            ? Object.keys({ ...baseline, ...input }).filter(
+                (k) =>
+                  JSON.stringify(baseline[k as keyof typeof input]) !==
+                  JSON.stringify(input[k as keyof typeof input]),
+              )
+            : [];
+          f.log.unshift(
+            day() +
+              " · " +
+              user +
+              " · Fiche validée avant émission v" +
+              (f.quotes.length + 1) +
+              (changed.length
+                ? " · modifications : " + changed.join(", ")
+                : ""),
+          );
           const q = {
+            preferred,
             creationMs:
               typeof b.started === "number" &&
               b.started < b.at &&

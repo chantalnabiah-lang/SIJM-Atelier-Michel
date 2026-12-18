@@ -80,6 +80,7 @@ export const line = z.object({
     .string()
     .regex(/^photo-[a-f0-9-]{36}\.(jpg|png)$/)
     .optional(),
+  feasible: z.boolean().optional(),
   ref: z.string(),
   qty: positive.max(100),
   w: positive.max(9000),
@@ -249,9 +250,17 @@ export function price(input: Form, p = defaults) {
     if (
       !p.tva_taux.includes(tax) ||
       (tax < 20 && (!f.old || f.pro)) ||
-      (tax === 5.5 && (c.uw > 1.3 || c.ref.includes("AGENC")))
+      (tax === 5.5 && (!eligiblePerformance(c) || c.ref.includes("AGENC")))
     )
       alerts.push("TVA incompatible avec le chantier ou le produit");
+    if (custom && l.feasible !== true)
+      alerts.push(
+        c.name +
+          " : " +
+          (l.feasible === false
+            ? "fabrication impossible, changer de solution"
+            : "vérifier la faisabilité du sur-mesure"),
+      );
     if (custom && !l.confirmed) pending = true;
     const install = l.pose ?? c.hours * l.qty;
     const a = round(install * (100 + maj)) / 100 + trimHours * l.qty;
@@ -417,11 +426,21 @@ export function alternatives(l: Line, p = defaults, order?: string[]) {
     )
     .slice(0, 3);
 }
+export function eligiblePerformance(item: { uw?: number; sw?: number }) {
+  return (
+    typeof item.uw === "number" &&
+    item.uw > 0 &&
+    item.uw <= 1.3 &&
+    typeof item.sw === "number" &&
+    item.sw > 0 &&
+    item.sw <= 1
+  );
+}
 export function suggestion(ref: string, old: boolean, pro: boolean) {
   const item = get(ref);
   if (pro || !old || ref.includes("AGENC"))
     return { rate: 20, rule: "TVA-NEUF-AGENC-06" };
-  if (item.uw > 1.3) return { rate: 10, rule: "TVA-RENO-STD-05" };
+  if (!eligiblePerformance(item)) return { rate: 10, rule: "TVA-RENO-STD-05" };
   return {
     rate: 5.5,
     rule: item.name.startsWith("Baie")

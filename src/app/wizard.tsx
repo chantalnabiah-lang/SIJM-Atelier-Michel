@@ -1,5 +1,5 @@
 "use client";
-import { category } from "@/modules/model";
+import { agreementExpired, preferredVendor, category } from "@/modules/model";
 import { alternatives, suggestion } from "@/modules/pricing";
 import { Media, ProductPhoto, Picture } from "./media";
 import { useState } from "react";
@@ -231,6 +231,7 @@ export default function Wizard({
                         patch(i, {
                           ref: e.target.value,
                           pose: undefined,
+                          feasible: undefined,
                           confirmed: undefined,
                           estimate: undefined,
                         })
@@ -270,8 +271,9 @@ export default function Wizard({
                                   e.target.value === ""
                                     ? undefined
                                     : +e.target.value,
-                                ...(["w", "h"].includes(k)
+                                ...(["w", "h", "qty"].includes(k)
                                   ? {
+                                      feasible: undefined,
                                       confirmed: undefined,
                                       estimate: undefined,
                                     }
@@ -299,6 +301,40 @@ export default function Wizard({
                       {d.product.uw.toLocaleString("fr-FR")} · Sw{" "}
                       {d.product.sw.toLocaleString("fr-FR")}
                     </small>
+                    {agreementExpired(d.product.vendor) && (
+                      <p className="warn notice">
+                        Accord {d.product.vendor} expiré le 30/06/2026 ·
+                        vérifier les conditions d’achat.
+                      </p>
+                    )}
+                    {d.custom && (
+                      <label>
+                        Faisabilité technique
+                        <select
+                          value={
+                            l.feasible === undefined ? "" : String(l.feasible)
+                          }
+                          onChange={(e) =>
+                            patch(i, {
+                              feasible:
+                                e.target.value === ""
+                                  ? undefined
+                                  : e.target.value === "true",
+                            })
+                          }
+                        >
+                          <option value="">
+                            À vérifier avec le fournisseur
+                          </option>
+                          <option value="true">
+                            Fabrication possible après contrôle des cotes
+                          </option>
+                          <option value="false">
+                            Impossible · rechercher une alternative
+                          </option>
+                        </select>
+                      </label>
+                    )}
                     {d.custom && (
                       <label>
                         Prix unitaire {l.confirmed ? "confirmé" : "indicatif"}{" "}
@@ -375,6 +411,7 @@ export default function Wizard({
                               onClick={() =>
                                 patch(i, {
                                   ref: v.product.ref,
+                                  feasible: undefined,
                                   confirmed: undefined,
                                   estimate: undefined,
                                   pose: undefined,
@@ -384,9 +421,14 @@ export default function Wizard({
                             >
                               <span>
                                 {v.product.name} · {v.product.vendor} ·{" "}
-                                {v.product.vendor === "Millet"
+                                {agreementExpired(v.product.vendor)
                                   ? "hors accord"
-                                  : "préféré"}
+                                  : preferredVendor(
+                                        v.product.name,
+                                        desk.priorities,
+                                      ) === v.product.vendor
+                                    ? "préféré"
+                                    : "catalogue"}
                                 <small>
                                   {money(v.unit)} HT ·{" "}
                                   {v.custom
@@ -591,6 +633,16 @@ export default function Wizard({
                 />
                 Local professionnel
               </label>
+              <p className="notice">
+                Information · {r.hours.toLocaleString("fr-FR")} h de
+                main-d’œuvre · {r.days.toLocaleString("fr-FR")} j de chantier
+              </p>
+              {input.lines.some((l) => agreementExpired(get(l.ref).vendor)) && (
+                <p className="warn notice">
+                  Avertissement · accord Millet expiré le 30/06/2026. Vérifiez
+                  le prix d’achat.
+                </p>
+              )}
               {r.alerts.map((a, i) => (
                 <div className="error notice" key={i}>
                   Bloquant · {a}
@@ -619,7 +671,17 @@ export default function Wizard({
               </details>
               <button
                 onClick={() => {
-                  if (confirm("Rejeter cette fiche ?")) move(0);
+                  const reason = prompt(
+                    "Indiquez le motif du rejet pour confirmer (200 caractères maximum).",
+                  )?.trim();
+                  if (reason)
+                    void act("reject", {
+                      id: f.id,
+                      version: f.quotes.length,
+                      reason,
+                    }).then((ok) => {
+                      if (ok) move(1);
+                    });
                 }}
               >
                 Rejeter la fiche

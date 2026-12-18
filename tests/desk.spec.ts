@@ -116,8 +116,8 @@ test("prix indicatif, confirmation, v2", async ({ request: r }) => {
   const input = {
     ...initial,
     lines: [
-      { qty: 1, ref: "KL-FEN-ALU-01", w: 2000, h: 1800 },
-      { qty: 1, ref: "PVC-FEN-CONF-04", w: 2000, h: 1800 },
+      { qty: 1, ref: "KL-FEN-ALU-01", w: 2000, h: 1800, feasible: true },
+      { qty: 1, ref: "PVC-FEN-CONF-04", w: 2000, h: 1800, feasible: true },
     ],
   };
   const send = async (version: number, force: boolean, a = input) => {
@@ -390,8 +390,8 @@ test("Nicolas confirme un brouillon en deux fois sans modifier les références 
   const input = {
     ...initial,
     lines: [
-      { qty: 1, ref: "KL-FEN-ALU-01", w: 2000, h: 1800 },
-      { qty: 2, ref: "PVC-FEN-CONF-04", w: 2000, h: 1800 },
+      { qty: 1, ref: "KL-FEN-ALU-01", w: 2000, h: 1800, feasible: true },
+      { qty: 2, ref: "PVC-FEN-CONF-04", w: 2000, h: 1800, feasible: true },
       { qty: 1, ref: "PVC-FEN-CONF-04", w: 1250, h: 1200 },
     ],
   };

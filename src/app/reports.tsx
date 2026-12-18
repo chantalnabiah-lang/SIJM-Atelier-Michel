@@ -7,7 +7,7 @@ import {
   Tooltip,
 } from "recharts";
 import { useState } from "react";
-import { FileData, day, agents } from "@/modules/model";
+import { preferredVendor, FileData, day, agents } from "@/modules/model";
 import { money, get, defaults } from "@/modules/pricing";
 import table from "@/modules/pricing/parametres.json";
 import type { Desk, Action } from "./home";
@@ -26,7 +26,19 @@ export function Analytics({ files: all }: { files: FileData[] }) {
     list.reduce((a, f) => a + f.quotes.at(-1)!.result.ht, 0);
   const pct = (n: number, d: number) =>
     d ? Math.round((n * 100) / d) + " %" : "—";
-  const lines = sent.flatMap((f) => f.quotes.at(-1)!.input.lines);
+  const preferences = sent.flatMap((f) => {
+    const q = f.quotes.at(-1)!;
+    return (
+      q.preferred ??
+      q.input.lines.map((l) => {
+        const item = get(l.ref);
+        return (
+          item.vendor ===
+          preferredVendor(item.name, undefined, day(new Date(q.at)))
+        );
+      })
+    );
+  });
   const counts = [
     { name: "Dossiers", n: files.length },
     { name: "Envoyés", n: sent.length },
@@ -94,8 +106,8 @@ export function Analytics({ files: all }: { files: FileData[] }) {
         ) + " j"
       : "—",
     "Fournisseurs préférés": pct(
-      lines.filter((l) => get(l.ref).vendor !== "Millet").length,
-      lines.length,
+      preferences.filter(Boolean).length,
+      preferences.length,
     ),
     Révisions: pct(sent.filter((f) => f.quotes.length > 1).length, sent.length),
     "Absorbé HT": money(sent.reduce((a, f) => a + (f.absorbed || 0), 0)),
