@@ -1,3 +1,4 @@
+import { Groq } from "./groq";
 import { z } from "zod";
 import { line, get } from "./pricing";
 export interface LlmProvider {
@@ -69,9 +70,11 @@ const schema = z
   .max(30);
 export async function analyze(
   notes: string,
-  provider: LlmProvider = process.env.GEMINI_API_KEY
-    ? new Gemini()
-    : new Demo(),
+  provider: LlmProvider = process.env.GROQ_API_KEY
+    ? new Groq()
+    : process.env.GEMINI_API_KEY
+      ? new Gemini()
+      : new Demo(),
 ) {
   const start = Date.now();
   const warnings: string[] = [];
@@ -97,7 +100,12 @@ export async function analyze(
   if (!lines.length)
     return { ...context, source: "Cotes et quantités manquantes", lines };
   const safe = JSON.stringify(schema.parse(lines));
-  let source = provider instanceof Demo ? "Démo déterministe" : "Gemini";
+  let source =
+    provider instanceof Demo
+      ? "Démo déterministe"
+      : provider instanceof Groq
+        ? "Groq"
+        : "Gemini";
   try {
     const result = schema.parse(await provider.parse(safe));
     if (JSON.stringify(result) !== safe) throw Error("Divergence");

@@ -35,3 +35,11 @@ Définir ONNXRUNTIME_NODE_INSTALL_CUDA=skip pour l’installation npm. Ne pas em
 ## Calcul d’itinéraire
 
 Configurer ORS_API_KEY côté serveur uniquement. Dans l’étape du trajet, le bouton de calcul transmet les adresses de départ et de destination à OpenRouteService. Utiliser uniquement des adresses fictives pour la démonstration. Vérifier les deux libellés proposés avant de confirmer. Les durées sont arrondies à la minute supérieure et la distance au dixième de kilomètre supérieur. En cas d’échec, saisir le trajet aller. La recette automatisée simule le géocodage et le trajet.
+
+## Groq facultatif — ticket 43
+
+Créer une clé dédiée dans la console Groq. Révoquer toute clé exposée et vérifier l’usage du compte. Dans Vercel, conserver GROQ_API_KEY côté serveur, sans préfixe NEXT_PUBLIC_, uniquement dans l’environnement de confiance. Redéployer la révision contenant le connecteur après tout changement. Ne jamais saisir de secret dans le code ou les tickets.
+
+Quand GROQ_API_KEY est présente, Groq vérifie les lignes filtrées (référence, quantité, largeur et hauteur) à la place de Gemini. GROQ_TEXT_MODEL permet de remplacer le modèle proposé si le catalogue du compte diffère. Seule une réponse strictement conforme est acceptée. Une erreur ou une divergence entraîne un retour au mode déterministe. Aucun calcul de prix ne dépend du modèle.
+
+La transcription initiale utilise Whisper local ou navigateur. Pour une seconde transcription externe, activer GROQ_AUDIO_ENABLED=true et configurer éventuellement GROQ_AUDIO_MODEL. Dans les pièces jointes, choisir Essayer Groq puis confirmer. Le fichier audio intégral est alors communiqué à Groq sous un nom générique. Réserver cette option aux mémos fictifs autorisés sans données personnelles. Le nom générique ne masque pas la voix. Contrôler les cotes avant ajout au relevé. En cas d’indisponibilité, le traitement revient à Whisper. Pour couper l’accès, révoquer la clé chez Groq, supprimer la variable et redéployer.

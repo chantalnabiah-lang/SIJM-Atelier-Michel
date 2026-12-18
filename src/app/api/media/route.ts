@@ -1,3 +1,4 @@
+import { groqAudio } from "@/modules/groq";
 import { NextRequest } from "next/server";
 import { agents, allowed, seed } from "@/modules/model";
 import {
@@ -68,6 +69,20 @@ async function media(req: NextRequest) {
       return new Response(null, { status: 404 });
     const bytes = await readMedia(f.id, key);
     if (!bytes) return new Response(null, { status: 404 });
+    if (
+      req.headers.get("x-groq-consent") === "1" &&
+      process.env.GROQ_API_KEY &&
+      process.env.GROQ_AUDIO_ENABLED === "true"
+    ) {
+      try {
+        return Response.json({
+          text: await groqAudio(bytes, key),
+          source: "Groq",
+        });
+      } catch {
+        /* Repli sur Whisper sans exposer de réponse du fournisseur. */
+      }
+    }
     return transcribe(bytes);
   }
   if (req.method === "DELETE") {
