@@ -24,10 +24,15 @@ export function numberOf(q: Quote) {
     date
       .toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris" })
       .replaceAll(":", "") +
+    (q.dossier ? "-D" + q.dossier : "") +
     (q.version > 1 ? "-v" + q.version : "")
   );
 }
 export type Quote = {
+  company?: ReturnType<typeof import("./company").company>;
+  preferred?: boolean[];
+  dossier?: number;
+  visit?: string;
   creationMs?: number;
   params: Params;
   origin?: number;
@@ -48,6 +53,8 @@ export type Appointment = {
 };
 export type Absence = { agent: string; start: string; end: string };
 export type FileData = {
+  cancelled?: boolean;
+  visitRevision?: number;
   time?: string;
   pose?: Appointment;
   callback?: Appointment;
@@ -62,6 +69,7 @@ export type FileData = {
   note?: string;
   draft?: Form;
   supplier?: string;
+  supplierResponses?: Record<number, Form>;
   absorbed?: number;
   confirmedAt?: number;
   name: string;
@@ -69,6 +77,14 @@ export type FileData = {
   owner: string;
   date: string;
   delegate?: string;
+  since?: string;
+  reports?: {
+    at: string;
+    result: string;
+    issue?: string;
+    note: string;
+    date?: string;
+  }[];
   until?: string;
   log: string[];
   quotes: Quote[];
@@ -88,16 +104,25 @@ export function current(history: Change[], date = day()) {
 export type State = {
   absences?: Absence[];
   priorities?: Record<string, string[]>;
+  rankingHistory?: {
+    date: string;
+    by: string;
+    family: string;
+    order: string[];
+  }[];
   history: Change[];
   files: FileData[];
   jobs: string[];
   alerts: string[];
 };
-export function allowed(f: FileData, user: string) {
+export function allowed(f: FileData, user: string, date = day()) {
   return (
     user === "Bruno" ||
     user === f.owner ||
-    (user === f.delegate && !!f.until && f.until >= day())
+    (user === f.delegate &&
+      !!f.until &&
+      f.until >= date &&
+      (!f.since || f.since <= date))
   );
 }
 export function seed(): State {
@@ -116,6 +141,7 @@ export function seed(): State {
               lines: [
                 {
                   ref: p.ref,
+                  feasible: true,
                   w: p.w + (i === 5 || i === 6 ? 450 : 0),
                   h: p.h,
                   qty: 1,
@@ -163,6 +189,7 @@ export function seed(): State {
                     {
                       input,
                       result: price(input),
+                      dossier: i + 1,
                       by: owner,
                       client: name,
                       at,
@@ -208,9 +235,14 @@ export function run(state: State, job: string, now = new Date()) {
     if (
       (job === "follow-ups" &&
         q &&
+        age < q.params.validite_devis_jours &&
+        (!f.callback || f.callback.date <= day(now)) &&
         q.params.relances_jours.includes(Math.floor(age)) &&
         ["Envoyé", "Relancé"].includes(f.status)) ||
-      (job === "morning-brief" && f.date === day(now)) ||
+      (job === "morning-brief" &&
+        (events(f).some((a) => a.date === day(now)) ||
+          followUp(f, day(now)) ||
+          f.supplier === "Prix à confirmer")) ||
       (job === "supplier-confirmations" && f.supplier === "Prix à confirmer")
     ) {
       if (job === "follow-ups") {
@@ -223,7 +255,7 @@ export function run(state: State, job: string, now = new Date()) {
           " · " +
           ({
             "follow-ups": "Relance à effectuer",
-            "morning-brief": "Visite du jour",
+            "morning-brief": "Brief du jour",
             "supplier-confirmations": "Confirmation attendue",
           }[job] ?? job),
       );
@@ -255,24 +287,39 @@ export function run(state: State, job: string, now = new Date()) {
 }
 
 export function events(f: FileData): Appointment[] {
-  const list: Appointment[] = [
-    { date: f.date, time: f.time ?? "09:00", kind: "Visite" },
-  ];
+  const list: Appointment[] = f.cancelled
+    ? []
+    : [{ date: f.date, time: f.time ?? "09:00", kind: "Visite" }];
   if (f.pose) list.push(f.pose);
   if (f.callback && !["Refusé", "Signé", "Expiré"].includes(f.status))
     list.push(f.callback);
   return list;
 }
-export function followUp(f: FileData) {
+export function followUp(f: FileData, date = day()) {
   return (
     !["Refusé", "Signé", "Expiré"].includes(f.status) &&
     (f.callback
-      ? f.callback.date <= day()
+      ? f.callback.date <= date
       : f.status === "Relancé" && !f.lastCall)
   );
 }
 export const vendors = ["K-Line", "Deceuninck", "Bubendorff/Somfy", "Millet"];
 export const families = ["Fenêtre", "Porte", "Baie", "Volet", "Agencement"];
+export function agreementExpired(vendor: string, date = day()) {
+  return vendor === "Millet" && date > "2026-06-30";
+}
+export function preferredVendor(
+  name: string,
+  priorities: State["priorities"],
+  date = day(),
+) {
+  const family = category(name);
+  return (priorities?.[family] ?? vendors).find(
+    (v) =>
+      !agreementExpired(v, date) &&
+      catalog.some((p) => category(p.name) === family && p.vendor === v),
+  );
+}
 export function category(name: string) {
   return families.find((f) => name.startsWith(f)) ?? "Agencement";
 }

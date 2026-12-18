@@ -17,7 +17,7 @@ def decode():
             frame.pts = None
             for mono in resampler.resample(frame):
                 size += mono.samples
-                if size > 16000 * 120:
+                if size > 16000 * 300:
                     sys.exit(3)
                 samples.append(mono.to_ndarray().reshape(-1))
     return np.concatenate(samples).astype(np.float32) / 32768.0

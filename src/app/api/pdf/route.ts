@@ -1,3 +1,5 @@
+import { company } from "@/modules/company";
+import { SimulatedProDevis } from "@/modules/prodevis";
 import { readMedia, thumbnail } from "@/modules/photos";
 import { approval, authenticPrices } from "@/modules/approval";
 import { NextRequest } from "next/server";
@@ -16,9 +18,8 @@ async function pdf(req: NextRequest) {
     : Object.fromEntries(req.nextUrl.searchParams);
   const { state } = await open(seed),
     f = state.files.find((f) => f.id === +b.id);
-  if (!f || (preview && !allowed(f, user)))
-    return new Response(null, { status: 403 });
-  let q = f.quotes[+b.v - 1];
+  if (!f || !allowed(f, user)) return new Response(null, { status: 403 });
+  let q = new SimulatedProDevis().readQuote(f, +b.v);
   if (preview) {
     if (
       req.headers.get("x-michel") !== "1" ||
@@ -39,6 +40,9 @@ async function pdf(req: NextRequest) {
       result,
       params,
       at: b.at,
+      company: company(),
+      dossier: f.id,
+      visit: f.cancelled ? undefined : f.date,
       origin: f.quotes[0]?.at,
       by: user,
       version: f.quotes.length + 1,

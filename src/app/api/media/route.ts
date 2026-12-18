@@ -1,6 +1,16 @@
+import { metric } from "@/modules/metrics";
+import { inspectImage } from "@/modules/vision";
+import { groqAudio } from "@/modules/groq";
 import { NextRequest } from "next/server";
 import { agents, allowed, seed } from "@/modules/model";
-import { open, sign, equal, cloud, mediaBucket } from "@/modules/store";
+import {
+  open,
+  sign,
+  equal,
+  cloud,
+  mediaBucket,
+  mediaPrefix,
+} from "@/modules/store";
 import { local, readMedia, thumbnail } from "@/modules/photos";
 import { transcribe } from "@/modules/transcription";
 import { randomUUID } from "node:crypto";
@@ -25,6 +35,7 @@ async function media(req: NextRequest) {
     params = req.nextUrl.searchParams,
     f = state.files.find((f) => f.id === Number(params.get("id")));
   if (!f) return new Response(null, { status: 404 });
+  if (!allowed(f, user)) return new Response(null, { status: 403 });
   const bucket = cloud()?.storage.from(mediaBucket);
   const files = (f.media ??= []);
   const key = params.get("key");
@@ -32,7 +43,11 @@ async function media(req: NextRequest) {
     if (!key || !files.includes(key))
       return new Response(null, { status: 404 });
     const content = await readMedia(f.id, key);
-    if (content && params.get("preview") === "1" && key.startsWith("photo-")) {
+    if (
+      content &&
+      params.get("preview") === "1" &&
+      /^(photo|croquis)-/.test(key)
+    ) {
       try {
         return new Response(new Uint8Array(await thumbnail(content)), {
           headers: {
@@ -45,6 +60,20 @@ async function media(req: NextRequest) {
       }
     }
     if (!content) return new Response(null, { status: 404 });
+    if (params.get("listen") === "1" && key.startsWith("memo-")) {
+      const mime = Object.entries(kinds).find(([, ext]) =>
+        key.endsWith("." + ext),
+      )?.[0];
+      if (!mime?.startsWith("audio/"))
+        return new Response(null, { status: 415 });
+      return new Response(content, {
+        headers: {
+          "Content-Type": mime,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private,no-store",
+        },
+      });
+    }
     return new Response(content, {
       headers: {
         "Cache-Control": "private, no-store",
@@ -56,11 +85,57 @@ async function media(req: NextRequest) {
   }
   if (!allowed(f, user) || req.headers.get("x-michel") !== "1")
     return new Response(null, { status: 403 });
+  if (req.method === "POST" && params.get("action") === "vision") {
+    if (req.headers.get("x-vision-consent") !== "1")
+      return new Response(null, { status: 403 });
+    if (!key || !files.includes(key) || !/^(photo|croquis)-/.test(key))
+      return new Response(null, { status: 404 });
+    if (
+      !process.env.GEMINI_API_KEY ||
+      process.env.GEMINI_VISION_ENABLED !== "true"
+    )
+      return new Response(null, { status: 503 });
+    const bytes = await readMedia(f.id, key);
+    if (!bytes) return new Response(null, { status: 404 });
+    const start = Date.now(),
+      usage = {};
+    try {
+      const lines = await inspectImage(bytes, usage);
+      await metric("Gemini · image", start, usage);
+      return Response.json(
+        { lines },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    } catch (e) {
+      await metric("Gemini · image", start, usage, true);
+      return new Response(null, {
+        status: e instanceof Error && e.message === "Quota" ? 429 : 422,
+      });
+    }
+  }
   if (req.method === "POST" && params.get("action") === "transcribe") {
     if (!key?.startsWith("memo-") || !files.includes(key))
       return new Response(null, { status: 404 });
     const bytes = await readMedia(f.id, key);
     if (!bytes) return new Response(null, { status: 404 });
+    if (
+      req.headers.get("x-groq-consent") === "1" &&
+      process.env.GROQ_API_KEY &&
+      process.env.GROQ_AUDIO_ENABLED === "true"
+    ) {
+      const start = Date.now();
+      try {
+        const text = await groqAudio(bytes, key);
+        await metric("Groq · audio", start);
+        return Response.json({
+          text,
+          source: "Groq",
+        });
+      } catch {
+        await metric("Groq · audio", start, {}, true);
+        /* Repli sur Whisper sans exposer de réponse du fournisseur. */
+      }
+    }
     return transcribe(bytes);
   }
   if (req.method === "DELETE") {
@@ -75,7 +150,7 @@ async function media(req: NextRequest) {
     files.splice(files.indexOf(key), 1);
     f.log.unshift(user + " · Suppression de pièce");
     await save();
-    const path = f.id + "/" + key;
+    const path = mediaPrefix + f.id + "/" + key;
     if (bucket) {
       if ((await bucket.remove([path])).error)
         return new Response(null, { status: 502 });
@@ -107,7 +182,7 @@ async function media(req: NextRequest) {
       return new Response(null, { status: 413 });
     const bytes = new Uint8Array(await req.arrayBuffer());
     if (bytes.length !== size) return new Response(null, { status: 400 });
-    if (kind.data === "photo") {
+    if (kind.data !== "memo") {
       try {
         await thumbnail(bytes);
       } catch {
@@ -115,7 +190,7 @@ async function media(req: NextRequest) {
       }
     }
     const name = kind.data + "-" + randomUUID() + "." + kinds[type],
-      path = f.id + "/" + name;
+      path = mediaPrefix + f.id + "/" + name;
     if (bucket) {
       if ((await bucket.upload(path, bytes, { contentType: type })).error)
         return new Response(null, { status: 502 });

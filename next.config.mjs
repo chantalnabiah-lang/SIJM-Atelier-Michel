@@ -1,4 +1,5 @@
 const config = {
+  outputFileTracingIncludes: { "/api/*": ["./public/michel.png"] },
   outputFileTracingExcludes: {
     "/*": ["./.voix/**", "./tools/voice/node_modules/**"],
   },

@@ -1,16 +1,22 @@
+import { diagnostic } from "@/modules/diagnostic";
+import { metric } from "@/modules/metrics";
+import { parisInstant } from "@/modules/calendar";
+import { company } from "@/modules/company";
+import { SimulatedProDevis } from "@/modules/prodevis";
 import { OpenRouteService } from "@/modules/routing";
-import { vendors, families } from "@/modules/model";
+import { preferredVendor, vendors, families } from "@/modules/model";
 import { approval, authenticPrices } from "@/modules/approval";
 import { NextRequest, NextResponse } from "next/server";
-import { agents, allowed, seed, day, current } from "@/modules/model";
+import { events, agents, allowed, seed, day, current } from "@/modules/model";
 import { open, sign, equal, authenticate } from "@/modules/store";
 import { analyze } from "@/modules/ai";
-import { form, price, revision, defaults } from "@/modules/pricing";
+import { dimension, form, price, revision, defaults } from "@/modules/pricing";
 import { z } from "zod";
 const fail = (error: string, status = 400) =>
   NextResponse.json({ error }, { status });
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const short = z.string().trim().min(1).max(200);
+let nextProbe = 0;
 export async function POST(req: NextRequest) {
   if (
     !req.headers.get("content-type")?.startsWith("application/json") ||
@@ -32,14 +38,15 @@ export async function POST(req: NextRequest) {
         !(await authenticate(b.user, b.password))
       )
         return fail("Connexion refusée", 401);
-      const v = i + "." + (Date.now() + 28800000);
+      const maxAge = (b.remember === true ? 7 * 24 : 8) * 3600;
+      const v = i + "." + (Date.now() + maxAge * 1000);
       const r = NextResponse.json({ user: b.user });
       r.cookies.set("session", v + "." + sign(v), {
         httpOnly: true,
         sameSite: "strict",
         secure: req.nextUrl.protocol === "https:",
         path: "/",
-        maxAge: 28800,
+        maxAge,
       });
       return r;
     }
@@ -47,19 +54,42 @@ export async function POST(req: NextRequest) {
       user = agents[+i];
     if (!user || !(+exp > Date.now()) || !equal(sig || "", sign(i + "." + exp)))
       return fail("Session expirée", 401);
+    if (b.action === "diagnostic") {
+      if (user !== "Bruno") return fail("Accès refusé", 403);
+      if (Date.now() < nextProbe) return fail("Réessayez dans une minute", 429);
+      nextProbe = Date.now() + 60000;
+      return NextResponse.json(await diagnostic(), {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
     const { state, save } = await open(seed);
     const admin = user === "Bruno";
     const view = () =>
       NextResponse.json({
         user,
-        files: state.files,
-        absences: state.absences ?? [],
+        files: state.files.filter((f) => allowed(f, user)),
+        absences: (state.absences ?? []).filter(
+          (a) => admin || a.agent === user,
+        ),
+        rankingHistory: admin ? (state.rankingHistory ?? []) : [],
         priorities: state.priorities ?? {},
         params: current(state.history),
         history: admin ? state.history : [],
         alerts: admin ? state.alerts : [],
       });
     if (b.action === "read") return view();
+    const conflict = (
+      owner: string,
+      date: string,
+      hour: string,
+      except?: number,
+    ) =>
+      state.files.some(
+        (f) =>
+          f.id !== except &&
+          f.owner === owner &&
+          events(f).some((a) => a.date === date && a.time === hour),
+      );
     const absent = (owner: string, date: string) =>
       state.absences?.some(
         (a) => a.agent === owner && date >= a.start && date <= a.end,
@@ -90,7 +120,15 @@ export async function POST(req: NextRequest) {
       if (new Set(order).size !== vendors.length)
         return fail("Classement invalide");
       const priorities = (state.priorities ??= {});
-      priorities[family] = order;
+      if ((priorities[family] ?? vendors).join() !== order.join()) {
+        (state.rankingHistory ??= []).unshift({
+          date: day(),
+          by: user,
+          family,
+          order,
+        });
+        priorities[family] = order;
+      }
     } else if (b.action === "params") {
       if (!admin) return fail("Administration requise", 403);
       const params = { ...defaults, ...b.params };
@@ -132,6 +170,22 @@ export async function POST(req: NextRequest) {
       const owner = admin ? z.enum(["Anaïs", "Nicolas"]).parse(b.owner) : user;
       if (absent(owner, z.iso.date().parse(b.date)))
         return fail("Commercial absent à cette date");
+      if (
+        state.files.some(
+          (f) =>
+            f.contact.toLowerCase() ===
+              z.email().parse(b.contact).toLowerCase() ||
+            f.phone.replace(/\D/g, "") ===
+              short.parse(b.phone).replace(/\D/g, ""),
+        )
+      )
+        return fail(
+          "Contact déjà enregistré. Rechercher son dossier ou contacter Bruno.",
+          409,
+        );
+      parisInstant(b.date, time.parse(b.time ?? "09:00"));
+      if (conflict(owner, b.date, b.time ?? "09:00"))
+        return fail("Créneau occupé. Choisissez une autre heure.", 409);
       state.files.unshift({
         id: Math.max(...state.files.map((f) => f.id)) + 1,
         name: short.parse(b.name),
@@ -157,6 +211,7 @@ export async function POST(req: NextRequest) {
           f.delegate &&
           f.until &&
           f.until >= date &&
+          (!f.since || f.since <= date) &&
           !absent(f.delegate, date)
         );
       switch (b.action) {
@@ -180,32 +235,111 @@ export async function POST(req: NextRequest) {
             );
           }
         }
+        case "contact": {
+          const contact = z
+            .email()
+            .max(200)
+            .parse(b.contact.trim().toLowerCase());
+          const phone = short.parse(b.phone);
+          if (
+            !/^\+?[0-9 .()-]+$/.test(phone) ||
+            phone.replace(/\D/g, "").length < 6
+          )
+            return fail("Numéro de téléphone invalide");
+          if (
+            state.files.some(
+              (other) =>
+                other.id !== f.id &&
+                (other.contact.toLowerCase() === contact ||
+                  other.phone.replace(/\D/g, "") === phone.replace(/\D/g, "")),
+            )
+          )
+            return fail("Coordonnées déjà enregistrées", 409);
+          Object.assign(f, {
+            contact,
+            phone,
+            name: short.parse(b.name),
+            address: short.parse(b.address),
+          });
+          event = "Coordonnées mises à jour";
+          break;
+        }
+        case "reject": {
+          if (
+            b.version !== f.quotes.length ||
+            ["Signé", "Refusé"].includes(f.status)
+          )
+            return fail("Version indisponible", 409);
+          event = "Fiche rejetée · " + short.parse(b.reason);
+          break;
+        }
         case "note":
           f.note = z.string().trim().min(1).max(2000).parse(b.text);
           event = "Relevé relu et enregistré";
           break;
         case "parse":
           return NextResponse.json(
-            await analyze(z.string().max(2000).parse(b.notes)),
+            await analyze(
+              z.string().max(2000).parse(b.notes),
+              undefined,
+              metric,
+            ),
           );
         case "delegate":
-          if (!admin || !agents.slice(0, 2).includes(b.agent))
-            return fail("Administration requise", 403);
+          if (
+            (!admin && user !== f.owner) ||
+            b.agent === f.owner ||
+            !agents.slice(0, 2).includes(b.agent)
+          )
+            return fail("Délégation impossible", 403);
+          f.since = z.iso.date().parse(b.since || day());
+          if (b.until < f.since) return fail("Dates de délégation invalides");
           f.delegate = b.agent;
           f.until = z.iso.date().parse(b.until);
-          event = "Délégation à " + b.agent + " au " + f.until;
+          event =
+            "Délégation à " + b.agent + " du " + f.since + " au " + f.until;
           break;
         case "transfer":
           if (!admin || !agents.slice(0, 2).includes(b.agent))
             return fail("Accès refusé", 403);
           f.owner = b.agent;
           delete f.delegate;
+          delete f.since;
+          delete f.until;
           event = "Transfert à " + b.agent;
           break;
         case "call":
           if (b.date && unavailable(z.iso.date().parse(b.date)))
             return fail("Commercial absent à cette date");
-          event = "Appel · " + short.parse(b.text);
+          if (b.result) {
+            const result = z
+              .enum(["Joint", "Pas joint", "Messagerie"])
+              .parse(b.result);
+            const issue =
+              result === "Joint"
+                ? z
+                    .enum([
+                      "Intéressé",
+                      "Réfléchit",
+                      "Veut une modification",
+                      "Refuse",
+                    ])
+                    .parse(b.issue)
+                : undefined;
+            const note = short.parse(b.note);
+            const date = b.date ? z.iso.date().parse(b.date) : undefined;
+            if (date && date < day()) return fail("Rappel dans le passé");
+            (f.reports ??= []).unshift({
+              at: day(),
+              result,
+              issue,
+              note,
+              date,
+            });
+            event = ["Appel", result, issue, note, date]
+              .filter(Boolean)
+              .join(" · ");
+          } else event = "Appel · " + short.parse(b.text);
           f.calls = (f.calls || 0) + 1;
           f.lastCall = day();
           if (b.date)
@@ -216,16 +350,32 @@ export async function POST(req: NextRequest) {
             };
           else delete f.callback;
           break;
+        case "cancelVisit":
+          if (f.cancelled) return fail("Visite déjà annulée", 409);
+          f.cancelled = true;
+          f.visitRevision = (f.visitRevision ?? 0) + 1;
+          event = "Visite annulée · " + f.date;
+          break;
         case "appointment":
           {
             const date = z.iso.date().parse(b.date),
               hour = time.parse(b.time),
               kind = z.enum(["Visite", "Rappel", "Pose"]).parse(b.kind);
+            if (
+              conflict(f.owner, date, hour, f.id) ||
+              events(f).some(
+                (a) => a.kind !== kind && a.date === date && a.time === hour,
+              )
+            )
+              return fail("Créneau occupé. Choisissez une autre heure.", 409);
             if (unavailable(date))
               return fail(
                 "Commercial absent. Déléguez ou choisissez une autre date.",
               );
+            parisInstant(date, hour);
             if (kind === "Visite") {
+              f.cancelled = false;
+              f.visitRevision = (f.visitRevision ?? 0) + 1;
               f.date = date;
               f.time = hour;
             } else if (kind === "Pose") f.pose = { date, time: hour, kind };
@@ -238,7 +388,9 @@ export async function POST(req: NextRequest) {
           if (
             b.version !== f.quotes.length ||
             ["Signé", "Refusé"].includes(f.status) ||
-            (f.supplier === "Prix à confirmer" && last?.result.pending)
+            (f.supplier === "Prix à confirmer" &&
+              !f.draft &&
+              last?.result.pending)
           )
             return fail("Version indisponible", 409);
           const input = form.parse(b.input),
@@ -254,6 +406,7 @@ export async function POST(req: NextRequest) {
               f.supplier = "Prix à confirmer";
               f.requestedAt ??= Date.now();
             } else if (!last) delete f.supplier;
+            else if (f.supplier === "Prix à confirmer") f.supplier = "Confirmé";
             break;
           }
           if (
@@ -269,7 +422,33 @@ export async function POST(req: NextRequest) {
             (result.taxes.some((t) => t.rate < 20) && b.attest !== true)
           )
             return fail("Contrôle ou validation manquante");
+          const preferred = input.lines.map((l) => {
+            const product = dimension(l, params).product;
+            return (
+              preferredVendor(product.name, state.priorities) === product.vendor
+            );
+          });
+          const baseline = f.draft ?? last?.input;
+          const changed = baseline
+            ? Object.keys({ ...baseline, ...input }).filter(
+                (k) =>
+                  JSON.stringify(baseline[k as keyof typeof input]) !==
+                  JSON.stringify(input[k as keyof typeof input]),
+              )
+            : [];
+          f.log.unshift(
+            day() +
+              " · " +
+              user +
+              " · Fiche validée avant émission v" +
+              (f.quotes.length + 1) +
+              (changed.length
+                ? " · modifications : " + changed.join(", ")
+                : ""),
+          );
           const q = {
+            company: company(),
+            preferred,
             creationMs:
               typeof b.started === "number" &&
               b.started < b.at &&
@@ -281,6 +460,8 @@ export async function POST(req: NextRequest) {
             params,
             by: user,
             at: b.at,
+            dossier: f.id,
+            visit: f.cancelled ? undefined : f.date,
             origin: f.quotes[0]?.at,
             version: f.quotes.length + 1,
             client: f.name,
@@ -288,7 +469,7 @@ export async function POST(req: NextRequest) {
             contact: f.contact,
             phone: f.phone,
           };
-          f.quotes.push(q);
+          new SimulatedProDevis().saveQuote(f, q);
           delete f.draft;
           f.status = "Envoyé";
           delete f.callback;
@@ -301,43 +482,58 @@ export async function POST(req: NextRequest) {
             (result.pending ? " · prix indicatif validé" : "");
           break;
         }
-        case "confirmDraft": {
-          if (
-            !f.draft ||
-            f.supplier !== "Prix à confirmer" ||
-            last?.result.pending
-          )
-            return fail("Aucune demande");
-          const input = form.parse({
-            ...f.draft,
-            lines: f.draft.lines.map((l, i) => ({
-              ...l,
-              confirmed: b.prices[i] ?? l.confirmed,
-            })),
-          });
-          if (price(input, current(state.history)).pending)
-            return fail("Prix manquant");
-          f.draft = input;
-          f.supplier = "Confirmé";
-          event = "Prix confirmés sur brouillon";
-          break;
-        }
+        case "confirmDraft":
         case "confirm": {
+          const sent = b.action === "confirm";
           if (
-            !last ||
-            !last.result.pending ||
-            f.supplier !== "Prix à confirmer"
+            f.supplier !== "Prix à confirmer" ||
+            sent !== (!f.draft && !!last?.result.pending) ||
+            b.version !== f.quotes.length
           )
-            return fail("Confirmation indisponible");
+            return fail("Demande périmée, rechargez le dossier", 409);
+          const source =
+            sent && last
+              ? (f.supplierResponses?.[last.version] ?? last.input)
+              : f.draft;
+          if (!source || JSON.stringify(source.lines) !== b.snapshot)
+            return fail("Les lignes ont changé, rechargez le dossier", 409);
+          const params = sent && last ? last.params : current(state.history);
+          const prices = z
+            .array(z.number().int().positive().nullable())
+            .length(source.lines.length)
+            .parse(b.prices);
+          const updates: string[] = [];
           const input = form.parse({
-            ...last.input,
-            lines: last.input.lines.map((l, i) => ({
-              ...l,
-              confirmed: b.prices[i] ?? undefined,
-            })),
+            ...source,
+            lines: source.lines.map((l, i) => {
+              const amount = prices[i];
+              if (amount === null) return l;
+              const d = dimension(l, params);
+              if (!d.custom || l.confirmed)
+                throw new Error("Ligne non modifiable");
+              updates.push(
+                d.product.vendor +
+                  " · " +
+                  l.ref +
+                  " · ligne " +
+                  (i + 1) +
+                  " · " +
+                  (amount / 100).toLocaleString("fr-FR") +
+                  " € HT/unité",
+              );
+              return { ...l, confirmed: amount };
+            }),
           });
-          const result = price(input, last.params);
-          if (result.pending) return fail("Prix manquant");
+          if (!updates.length) return fail("Renseignez au moins un prix");
+          const result = price(input, params);
+          event = updates.join(" / ");
+          if (!sent || !last) {
+            f.draft = input;
+            if (!result.pending) f.supplier = "Confirmé";
+            break;
+          }
+          (f.supplierResponses ??= {})[last.version] = input;
+          if (result.pending) break;
           f.confirmedAt = Date.now();
           const delta = result.ht - last.result.ht;
           const decision = revision(
@@ -350,11 +546,12 @@ export async function POST(req: NextRequest) {
             f.draft = input;
             f.supplier = decision;
             f.status = "En contrôle";
-            event = "Envoyer la version révisée au client";
+            event += " · Envoyer la version révisée au client";
+            delete f.closed;
           } else {
             f.absorbed = Math.max(delta, 0);
             f.supplier = "Confirmé";
-            event = decision;
+            event += " · " + decision;
           }
           event += " · écart HT en centimes " + delta;
           break;

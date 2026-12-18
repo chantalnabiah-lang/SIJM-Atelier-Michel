@@ -102,7 +102,7 @@
   "habillage_prix_ml": {
     "value": 18,
     "unit": "€ HT/ml",
-    "help": "Fictif"
+    "help": "Tarif à confirmer"
   },
   "habillage_forfait_h": {
     "value": 0.5,
@@ -122,7 +122,7 @@
   "majoration_sur_mesure": {
     "value": 15,
     "unit": "%",
-    "help": "Fictif"
+    "help": "Tarif à confirmer"
   },
   "seuil_revision_pct": {
     "value": 5,
@@ -132,7 +132,7 @@
   "plafond_absorption_ht": {
     "value": 150,
     "unit": "€ HT",
-    "help": "Fictif"
+    "help": "Tarif à confirmer"
   },
   "validite_devis_jours": {
     "value": 30,

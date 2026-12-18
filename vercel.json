@@ -1,4 +1,6 @@
 {
+  "framework": "nextjs",
+  "outputDirectory": null,
   "regions": ["cdg1"],
   "crons": [
     { "path": "/api/jobs/morning-brief", "schedule": "30 7 * * *" },

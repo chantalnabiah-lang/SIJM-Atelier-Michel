@@ -7,12 +7,14 @@ import {
   Tooltip,
 } from "recharts";
 import { useState } from "react";
-import { FileData, day, agents } from "@/modules/model";
+import { preferredVendor, FileData, day, agents } from "@/modules/model";
 import { money, get, defaults } from "@/modules/pricing";
 import table from "@/modules/pricing/parametres.json";
 import type { Desk, Action } from "./home";
 import { Button } from "@/components/ui/button";
-export function Analytics({ files }: { files: FileData[] }) {
+export function Analytics({ files: all }: { files: FileData[] }) {
+  const [owner, selectOwner] = useState("");
+  const files = all.filter((f) => !owner || f.owner === owner);
   const [period, choose] = useState(90);
   const [now] = useState(() => Date.now());
   const sent = files.filter(
@@ -24,7 +26,19 @@ export function Analytics({ files }: { files: FileData[] }) {
     list.reduce((a, f) => a + f.quotes.at(-1)!.result.ht, 0);
   const pct = (n: number, d: number) =>
     d ? Math.round((n * 100) / d) + " %" : "—";
-  const lines = sent.flatMap((f) => f.quotes.at(-1)!.input.lines);
+  const preferences = sent.flatMap((f) => {
+    const q = f.quotes.at(-1)!;
+    return (
+      q.preferred ??
+      q.input.lines.map((l) => {
+        const item = get(l.ref);
+        return (
+          item.vendor ===
+          preferredVendor(item.name, undefined, day(new Date(q.at)))
+        );
+      })
+    );
+  });
   const counts = [
     { name: "Dossiers", n: files.length },
     { name: "Envoyés", n: sent.length },
@@ -92,8 +106,8 @@ export function Analytics({ files }: { files: FileData[] }) {
         ) + " j"
       : "—",
     "Fournisseurs préférés": pct(
-      lines.filter((l) => get(l.ref).vendor !== "Millet").length,
-      lines.length,
+      preferences.filter(Boolean).length,
+      preferences.length,
     ),
     Révisions: pct(sent.filter((f) => f.quotes.length > 1).length, sent.length),
     "Absorbé HT": money(sent.reduce((a, f) => a + (f.absorbed || 0), 0)),
@@ -110,6 +124,16 @@ export function Analytics({ files }: { files: FileData[] }) {
   };
   return (
     <>
+      <select
+        aria-label="Commercial"
+        value={owner}
+        onChange={(e) => selectOwner(e.target.value)}
+      >
+        <option value="">Tous les commerciaux</option>
+        {agents.map((a) => (
+          <option key={a}>{a}</option>
+        ))}
+      </select>
       <select
         aria-label="Période"
         value={period}
@@ -130,6 +154,7 @@ export function Analytics({ files }: { files: FileData[] }) {
         ))}
       </div>
       <div className="panel stack">
+        <Budget durations={durations} />
         <h2>Suivi par mois d’envoi</h2>
         <small>
           Dernière version par dossier sur la période choisie, selon le statut
@@ -195,6 +220,29 @@ export function Analytics({ files }: { files: FileData[] }) {
 }
 export function Admin({ desk, act }: { desk: Desk; act: Action }) {
   const [p, set] = useState(desk.params);
+  const [status, report] = useState("");
+  const [running, run] = useState(false);
+  async function checkServices() {
+    run(true);
+    report("Vérification en cours…");
+    try {
+      const response = await fetch("/api/desk", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-michel": "1" },
+        body: JSON.stringify({ action: "diagnostic" }),
+      });
+      const result = await response.json();
+      report(
+        response.ok
+          ? `Groq — ${result.groq} · Supabase — ${result.base} · Stockage — ${result.storage}`
+          : result.error,
+      );
+    } catch {
+      report("Connexion au serveur impossible");
+    } finally {
+      run(false);
+    }
+  }
   const labels =
     "Taux horaire|Durée quotidienne par poseur|Pas d’arrondi de la durée|Adresse de départ|Franchise par trajet|Coût par kilomètre|Poseurs par véhicule|Véhicule supplémentaire pour matériel lourd|Seuil de grand déplacement|Restauration par heure|Inclure le trajet dans les repas|Surcharge énergétique|Étage sans ascenseur|Centre-ville|Plafond des majorations|Dépose suggérée|Location de grue|Échafaudage|Nacelle|Robot ventouse|Habillage par mètre|Habillage par ouvrage|Heures par mètre|Tolérance par côté|Majoration sur mesure|Seuil de révision|Plafond d’absorption|Validité du devis|Jours des relances|Heure de rappel|Revue des fournisseurs|Taux de TVA".split(
       "|",
@@ -210,6 +258,17 @@ export function Admin({ desk, act }: { desk: Desk; act: Action }) {
         });
       }}
     >
+      <section className="panel stack">
+        <h2>Connexions</h2>
+        <p>
+          Un appel texte Groq sans données client et une vérification en lecture
+          seule de Supabase. Aucun fichier ne sera envoyé.
+        </p>
+        <button type="button" disabled={running} onClick={checkServices}>
+          Tester Groq et Supabase
+        </button>
+        <output aria-live="polite">{status}</output>
+      </section>
       {["Main-d’œuvre", "Déplacements", "Majorations", "Devis et relances"].map(
         (title, i) => (
           <section className="panel stack" key={title}>
@@ -291,7 +350,7 @@ export function Admin({ desk, act }: { desk: Desk; act: Action }) {
                             .at(-1);
                           return last
                             ? last.by + " · " + last.date
-                            : "Démonstration · 01/01/2026";
+                            : "Valeur initiale · 01/01/2026";
                         })()}
                       </small>
                     </label>
@@ -312,5 +371,93 @@ export function Admin({ desk, act }: { desk: Desk; act: Action }) {
         </p>
       ))}
     </form>
+  );
+}
+
+function Budget({ durations }: { durations: number[] }) {
+  const costs = [
+    "Abonnements mensuels",
+    "Hébergement mensuel",
+    "Stockage mensuel",
+    "IA par devis",
+    "Cartographie par devis",
+  ];
+  const [values, set] = useState<string[]>(() => costs.map(() => ""));
+  const [date, stamp] = useState("");
+  const complete =
+    date &&
+    values.every(
+      (v) => v !== "" && Number.isFinite(+v) && +v >= 0 && +v <= 100000,
+    );
+  const amount = values.reduce(
+    (sum, v, i) => sum + Math.round(+v * 10000) * (i < 3 ? 1 : 22),
+    0,
+  );
+  const mean = durations.length
+    ? durations.reduce((a, b) => a + b, 0) / 60000 / durations.length
+    : null;
+  return (
+    <details className="panel">
+      <summary>Budget et temps de préparation · 22 devis par mois</summary>
+      <div className="stack">
+        <p>
+          Référence déclarée : 75 minutes. Objectif annoncé : 5 minutes.
+          Échantillon de {durations.length} session(s) chronométrée(s),
+          révisions incluses.
+        </p>
+        {mean !== null ? (
+          <p>
+            Moyenne observée :{" "}
+            {mean.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} min.
+            Écart mensuel extrapolé avec la référence :{" "}
+            {(((75 - mean) * 22) / 60).toLocaleString("fr-FR", {
+              maximumFractionDigits: 2,
+            })}{" "}
+            h. Les interruptions et essais sont inclus.
+          </p>
+        ) : (
+          <p>Aucune mesure disponible.</p>
+        )}
+        <small>
+          Renseignez les tarifs HT après déduction des quotas. Saisissez zéro
+          pour un service gratuit. Ces hypothèses restent dans cet écran jusqu’à
+          sa fermeture.
+        </small>
+        <label>
+          Date des tarifs
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => stamp(e.target.value)}
+          />
+        </label>
+        <div className="cols">
+          {costs.map((label, i) => (
+            <label key={label}>
+              {label} (€)
+              <input
+                type="number"
+                step=".0001"
+                min="0"
+                max="100000"
+                value={values[i]}
+                onChange={(e) =>
+                  set(values.map((v, k) => (k === i ? e.target.value : v)))
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <output>
+          {complete
+            ? "Budget mensuel HT · " +
+              money(Math.round(amount / 100)) +
+              " · " +
+              money(Math.round(amount / 2200)) +
+              " par devis"
+            : "Date et cinq montants valides nécessaires."}
+        </output>
+      </div>
+    </details>
   );
 }

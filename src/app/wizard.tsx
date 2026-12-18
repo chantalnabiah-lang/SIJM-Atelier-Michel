@@ -1,5 +1,6 @@
 "use client";
-import { category } from "@/modules/model";
+import { MeasureAlert } from "./media";
+import { agreementExpired, preferredVendor, category } from "@/modules/model";
 import { alternatives, suggestion } from "@/modules/pricing";
 import { Media, ProductPhoto, Picture } from "./media";
 import { useState } from "react";
@@ -89,10 +90,17 @@ export default function Wizard({
         info([a.source, ...new Set(a.warnings)].join(" · "));
         if (!a.lines.length)
           throw Error("Compléter les cotes, la référence et la quantité.");
-        if (f.id === 5) {
+        if (f.id === 5 && note.trim() === notes[4].trim()) {
           a.lines[0].pose = 7;
           a.lines[0].depose = 1.8;
         }
+        if (
+          input.lines.length &&
+          !confirm(
+            "Remplacer les ouvrages déjà saisis par le nouveau relevé ? Les prix confirmés et illustrations devront être revérifiés.",
+          )
+        )
+          return;
         update({ lines: a.lines, access: a.access, old: a.old });
       }
       if (step === 4) {
@@ -133,7 +141,21 @@ export default function Wizard({
           Fermer
         </button>
       </div>
-      <div className="row">
+      <div className="steps9 desktop" aria-label="Étapes du devis">
+        {steps.map((s, i) => (
+          <button
+            key={s}
+            aria-current={i === step ? "step" : undefined}
+            disabled={i > step || busy || working}
+            title={i > step ? "Terminez les étapes précédentes" : s}
+            onClick={() => move(i)}
+          >
+            <b>0{i + 1}</b>
+            {s}
+          </button>
+        ))}
+      </div>
+      <div className="row mobile">
         {steps.map((s, i) => (
           <div key={s} className={"step " + (i <= step ? "done" : "")} />
         ))}
@@ -151,12 +173,26 @@ export default function Wizard({
                   placeholder="2 KL-FEN-ALU-01 1200x1150 mm"
                 />
               </label>
+              <MeasureAlert text={note} />
               <small>
                 Une ligne par ouvrage · quantité, référence et largeur × hauteur
                 en mm. Les commentaires restent à contrôler. Les photos du
                 dossier peuvent illustrer les ouvrages à l’étape suivante.
               </small>
+              <button
+                type="button"
+                disabled={busy || !note.trim()}
+                onClick={() => act("note", { id: f.id, text: note })}
+              >
+                Enregistrer la note
+              </button>
+              {f.draft && (
+                <button type="button" onClick={() => move(1)}>
+                  Reprendre les ouvrages enregistrés
+                </button>
+              )}
               <Media
+                notes={note}
                 id={f.id}
                 files={files}
                 set={setFiles}
@@ -218,7 +254,9 @@ export default function Wizard({
                       onChange={(e) =>
                         patch(i, {
                           ref: e.target.value,
+                          depose: undefined,
                           pose: undefined,
+                          feasible: undefined,
                           confirmed: undefined,
                           estimate: undefined,
                         })
@@ -258,8 +296,9 @@ export default function Wizard({
                                   e.target.value === ""
                                     ? undefined
                                     : +e.target.value,
-                                ...(["w", "h"].includes(k)
+                                ...(["w", "h", "qty"].includes(k)
                                   ? {
+                                      feasible: undefined,
                                       confirmed: undefined,
                                       estimate: undefined,
                                     }
@@ -287,6 +326,40 @@ export default function Wizard({
                       {d.product.uw.toLocaleString("fr-FR")} · Sw{" "}
                       {d.product.sw.toLocaleString("fr-FR")}
                     </small>
+                    {agreementExpired(d.product.vendor) && (
+                      <p className="warn notice">
+                        Accord {d.product.vendor} expiré le 30/06/2026 ·
+                        vérifier les conditions d’achat.
+                      </p>
+                    )}
+                    {d.custom && (
+                      <label>
+                        Faisabilité technique
+                        <select
+                          value={
+                            l.feasible === undefined ? "" : String(l.feasible)
+                          }
+                          onChange={(e) =>
+                            patch(i, {
+                              feasible:
+                                e.target.value === ""
+                                  ? undefined
+                                  : e.target.value === "true",
+                            })
+                          }
+                        >
+                          <option value="">
+                            À vérifier avec le fournisseur
+                          </option>
+                          <option value="true">
+                            Fabrication possible après contrôle des cotes
+                          </option>
+                          <option value="false">
+                            Impossible · rechercher une alternative
+                          </option>
+                        </select>
+                      </label>
+                    )}
                     {d.custom && (
                       <label>
                         Prix unitaire {l.confirmed ? "confirmé" : "indicatif"}{" "}
@@ -356,25 +429,43 @@ export default function Wizard({
                         ).map((v) => {
                           const lost =
                             (l.tax ?? input.tax) === 5.5 && v.product.uw > 1.3;
+                          const candidate = {
+                            ...l,
+                            ref: v.product.ref,
+                            feasible: undefined,
+                            confirmed: undefined,
+                            estimate: undefined,
+                            pose: undefined,
+                            depose: undefined,
+                            tax: lost ? 10 : l.tax,
+                          };
+                          const projected = r
+                            ? price(
+                                {
+                                  ...input,
+                                  lines: input.lines.map((current, index) =>
+                                    index === i ? candidate : current,
+                                  ),
+                                },
+                                params,
+                              )
+                            : null;
                           return (
                             <button
                               className="entry"
                               key={v.product.ref}
-                              onClick={() =>
-                                patch(i, {
-                                  ref: v.product.ref,
-                                  confirmed: undefined,
-                                  estimate: undefined,
-                                  pose: undefined,
-                                  tax: lost ? 10 : l.tax,
-                                })
-                              }
+                              onClick={() => patch(i, candidate)}
                             >
                               <span>
                                 {v.product.name} · {v.product.vendor} ·{" "}
-                                {v.product.vendor === "Millet"
+                                {agreementExpired(v.product.vendor)
                                   ? "hors accord"
-                                  : "préféré"}
+                                  : preferredVendor(
+                                        v.product.name,
+                                        desk.priorities,
+                                      ) === v.product.vendor
+                                    ? "préféré"
+                                    : "catalogue"}
                                 <small>
                                   {money(v.unit)} HT ·{" "}
                                   {v.custom
@@ -385,6 +476,26 @@ export default function Wizard({
                                   · Uw {v.product.uw.toLocaleString("fr-FR")} ·
                                   Sw {v.product.sw.toLocaleString("fr-FR")}
                                 </small>
+                                <small>
+                                  Écart Uw{" "}
+                                  {(v.product.uw - d.product.uw).toLocaleString(
+                                    "fr-FR",
+                                    { signDisplay: "exceptZero" },
+                                  )}{" "}
+                                  · Sw{" "}
+                                  {(v.product.sw - d.product.sw).toLocaleString(
+                                    "fr-FR",
+                                    { signDisplay: "exceptZero" },
+                                  )}
+                                </small>
+                                {projected && (
+                                  <small>
+                                    Devis projeté {money(projected.total)} TTC ·{" "}
+                                    {v.custom
+                                      ? "faisabilité à vérifier"
+                                      : "confirmer matériau et ouverture"}
+                                  </small>
+                                )}
                                 {lost && (
                                   <span className="error">
                                     Perte du taux réduit à 5,5 % · passage à 10
@@ -503,6 +614,21 @@ export default function Wizard({
                   {t}
                 </label>
               ))}
+              <label>
+                Véhicules (vide pour calcul automatique)
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  placeholder={String(r?.vehicles ?? "")}
+                  value={input.vehicles ?? ""}
+                  onChange={(e) =>
+                    update({
+                      vehicles: e.target.value ? +e.target.value : undefined,
+                    })
+                  }
+                />
+              </label>
               {r && (
                 <p>
                   {r.days.toLocaleString("fr-FR")} j · {r.trips} A/R ·{" "}
@@ -520,12 +646,29 @@ export default function Wizard({
                 <input
                   maxLength={120}
                   value={input.options || ""}
-                  onChange={(e) => update({ options: e.target.value })}
+                  onChange={(e) =>
+                    update({ options: e.target.value, optionPrice: undefined })
+                  }
                 />
               </label>
-              <small>
-                Ajouter le coût éventuel aux frais annexes avant validation.
-              </small>
+              {input.options?.trim() && (
+                <label>
+                  Prix des options HT (€) · 0 si incluses
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={input.optionPrice ?? ""}
+                    onChange={(e) =>
+                      update({
+                        optionPrice: e.target.value
+                          ? +e.target.value
+                          : undefined,
+                      })
+                    }
+                  />
+                </label>
+              )}
             </section>
           )}
           {step === 4 && r && (
@@ -547,6 +690,16 @@ export default function Wizard({
                 />
                 Local professionnel
               </label>
+              <p className="notice">
+                Information · {r.hours.toLocaleString("fr-FR")} h de
+                main-d’œuvre · {r.days.toLocaleString("fr-FR")} j de chantier
+              </p>
+              {input.lines.some((l) => agreementExpired(get(l.ref).vendor)) && (
+                <p className="warn notice">
+                  Avertissement · accord Millet expiré le 30/06/2026. Vérifiez
+                  le prix d’achat.
+                </p>
+              )}
               {r.alerts.map((a, i) => (
                 <div className="error notice" key={i}>
                   Bloquant · {a}
@@ -575,7 +728,17 @@ export default function Wizard({
               </details>
               <button
                 onClick={() => {
-                  if (confirm("Rejeter cette fiche ?")) move(0);
+                  const reason = prompt(
+                    "Indiquez le motif du rejet pour confirmer (200 caractères maximum).",
+                  )?.trim();
+                  if (reason)
+                    void act("reject", {
+                      id: f.id,
+                      version: f.quotes.length,
+                      reason,
+                    }).then((ok) => {
+                      if (ok) move(1);
+                    });
                 }}
               >
                 Rejeter la fiche

@@ -54,8 +54,27 @@ assert.equal(
   ).length,
   22,
 );
+await db.exec(`begin;
+insert into ateliers_michel.tarifs(produit,effet,prix_ht)
+select id,'2026-07-01',123.45 from ateliers_michel.produits where ref='KL-FEN-ALU-01';
+set local role service_role;`);
+const rate = (day) =>
+  rows(
+    `select effet::text, prix_ht::float, remise_interne::float from ateliers_michel.tarif_a_date('KL-FEN-ALU-01','${day}')`,
+  );
+assert.deepEqual(await rate("2025-12-31"), []);
+const [old] = await rate("2026-06-30");
+assert.equal(old.effet, "2026-01-01");
+assert.notEqual(old.prix_ht, 123.45);
+assert.deepEqual(await rate("2026-07-01"), [
+  { effet: "2026-07-01", prix_ht: 123.45, remise_interne: 8 },
+]);
+assert.equal((await rate("2026-12-31"))[0].remise_interne, 8);
+assert.equal((await rate("2027-01-01"))[0].remise_interne, null);
+await db.exec("rollback");
 for (const role of ["anon", "authenticated"]) {
   await db.exec("set role " + role);
+  await assert.rejects(rate("2026-07-01"), /permission denied/);
   assert.deepEqual(await rows("select * from storage.objects"), [
     { bucket_id: "releves" },
   ]);
@@ -91,7 +110,10 @@ const login = (id) => db.exec(`set role authenticated;set app.agent='${id}'`);
 const edit = async () =>
   (await rows("update clients set adresse='Démo' returning nom")).length;
 await login(a);
-assert.equal((await rows("select * from clients")).length, 2);
+assert.deepEqual(
+  (await rows("select nom from clients")).map((r) => r.nom),
+  ["Gaudin"],
+);
 assert.equal(await edit(), 1);
 await assert.rejects(
   rows("select * from workspace_state"),
@@ -107,6 +129,7 @@ await db.exec(
 );
 await login(a);
 assert.equal(await edit(), 1);
+assert.equal((await rows("select * from clients")).length, 1);
 await login(n);
 assert.equal(await edit(), 1);
 await login(b);
@@ -120,6 +143,14 @@ await assert.rejects(
 );
 await db.exec("rollback");
 assert.equal((await rows("select * from produits")).length, 60);
+await db.exec(fs.readFileSync("supabase/demo.sql", "utf8"));
+await db.exec(
+  "set role service_role; insert into demo_state(id,payload) values(1,'{}'); reset role",
+);
+await login(b);
+await assert.rejects(rows("select * from demo_state"), /permission denied/);
+await db.exec("reset role");
+assert.equal((await rows("select * from workspace_state")).length, 1);
 await db.close();
 console.log(
   "PostgreSQL · migrations, seed répétable, paramètres, rôles et délégation vérifiés",

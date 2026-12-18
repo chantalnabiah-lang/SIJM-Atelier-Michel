@@ -1,6 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import { DatabaseSync } from "node:sqlite";
 import { createHmac, timingSafeEqual } from "node:crypto";
+export const demoMode = process.env.DEMO_MODE === "true";
+const localFile = process.env.DB_FILE || "michel.sqlite";
+export const databasePath = demoMode ? localFile + ".demo.sqlite" : localFile;
+export const mediaPrefix = demoMode ? "demo/" : "";
 export const mediaBucket = "ateliers-michel-releves";
 export const cloud = () => {
   const url = process.env.SUPABASE_URL,
@@ -23,9 +27,17 @@ export function equal(a: string, b?: string) {
 export function sign(value: string) {
   const key = process.env.SESSION_SECRET;
   if (!key || key.length < 32) throw Error("Session non configurée");
-  return createHmac("sha256", key).update(value).digest("hex");
+  return createHmac("sha256", key)
+    .update(
+      demoMode ? "demo:" + process.env.DEMO_ACCESS_CODE + ":" + value : value,
+    )
+    .digest("hex");
 }
 export async function authenticate(agent: string, password: string) {
+  if (demoMode) {
+    const code = process.env.DEMO_ACCESS_CODE;
+    return !!code && code.length >= 16 && equal(password, code);
+  }
   const db = cloud();
   if (!db)
     return equal(
@@ -52,28 +64,30 @@ export async function authenticate(agent: string, password: string) {
 export async function open<T extends import("./model").State>(seed: () => T) {
   const db = cloud();
   if (db) {
-    const table = () => db.from("workspace_state");
+    const table = () => db.from(demoMode ? "demo_state" : "workspace_state");
     let r = await table().select().eq("id", 1).maybeSingle();
     if (r.error) throw r.error;
-    if (!r.data) {
+    if (!r.data && !r.error) {
       const payload = seed();
-      const rows = await db
-        .from("parametres")
-        .select("cle,effet,valeur")
-        .order("effet");
-      if (rows.error || !rows.data.length) throw Error("Paramètres absents");
-      const { defaults } = await import("./pricing");
-      const params = { ...defaults };
-      for (const row of rows.data) {
-        Object.assign(params, { [row.cle]: row.valeur });
-        const last = payload.history.at(-1);
-        if (last && last.date === row.effet) last.params = { ...params };
-        else
-          payload.history.push({
-            date: row.effet,
-            params: { ...params },
-            by: "Initialisation",
-          });
+      if (!demoMode) {
+        const rows = await db
+          .from("parametres")
+          .select("cle,effet,valeur")
+          .order("effet");
+        if (rows.error || !rows.data.length) throw Error("Paramètres absents");
+        const { defaults } = await import("./pricing");
+        const params = { ...defaults };
+        for (const row of rows.data) {
+          Object.assign(params, { [row.cle]: row.valeur });
+          const last = payload.history.at(-1);
+          if (last && last.date === row.effet) last.params = { ...params };
+          else
+            payload.history.push({
+              date: row.effet,
+              params: { ...params },
+              by: "Initialisation",
+            });
+        }
       }
       r = await table().insert({ id: 1, payload }).select().single();
     }
@@ -92,7 +106,7 @@ export async function open<T extends import("./model").State>(seed: () => T) {
       },
     };
   }
-  const sql = new DatabaseSync(process.env.DB_FILE || "michel.sqlite");
+  const sql = new DatabaseSync(databasePath);
   sql.exec(
     "CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY, rev INTEGER, data TEXT)",
   );
@@ -105,7 +119,7 @@ export async function open<T extends import("./model").State>(seed: () => T) {
   return {
     state,
     save: async () => {
-      const conn = new DatabaseSync(process.env.DB_FILE || "michel.sqlite");
+      const conn = new DatabaseSync(databasePath);
       try {
         if (
           !conn

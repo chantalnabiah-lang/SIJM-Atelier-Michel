@@ -27,7 +27,7 @@ export function Agenda({
         <button onClick={() => move(week + 1)}>Suivante →</button>
       </div>
       <div className="cols">
-        {Array.from({ length: 6 }, (_, i) => {
+        {Array.from({ length: 7 }, (_, i) => {
           const d = new Date(day() + "T12:00Z");
           d.setUTCDate(
             d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + i + week * 7,
@@ -141,8 +141,15 @@ export function Suppliers({
   }
   const rows = files.flatMap(
     (f) =>
-      (f.draft ?? f.quotes.at(-1)?.input)?.lines.flatMap((l) => {
-        const d = dimension(l, desk.params);
+      (
+        f.draft ??
+        f.supplierResponses?.[f.quotes.length] ??
+        f.quotes.at(-1)?.input
+      )?.lines.flatMap((l) => {
+        const d = dimension(
+          l,
+          f.draft ? desk.params : (f.quotes.at(-1)?.params ?? desk.params),
+        );
         return d.custom && !l.confirmed
           ? [{ f, v: d.product.vendor, ref: l.ref }]
           : [];
@@ -179,8 +186,39 @@ export function Suppliers({
               <option key={f}>{f}</option>
             ))}
           </select>
+          <small>
+            Glissez un fournisseur ou utilisez les flèches. L’ordre ne change
+            pas les prix catalogue.
+          </small>
+          <details>
+            <summary>Historique du classement</summary>
+            {desk.rankingHistory?.some((h) => h.family === family) ? (
+              desk.rankingHistory
+                .filter((h) => h.family === family)
+                .map((h, i) => (
+                  <p key={i}>
+                    {h.date} · {h.by} · {h.order.join(" → ")}
+                  </p>
+                ))
+            ) : (
+              <p>Aucune modification pour cette famille.</p>
+            )}
+          </details>
           {order.map((v, i) => (
-            <div className="spread" key={v}>
+            <div
+              className="spread"
+              key={v}
+              draggable
+              onDragStart={(e) => e.dataTransfer.setData("text/plain", v)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const index = order.indexOf(
+                  e.dataTransfer.getData("text/plain"),
+                );
+                if (index >= 0 && index !== i) move(index, i);
+              }}
+            >
               {i + 1}. {v}
               <div>
                 {i > 0 && (
