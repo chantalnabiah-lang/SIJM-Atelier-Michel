@@ -65,8 +65,10 @@ Travail réalisé avec OpenAI Codex sous le compte Git autorisé. Le [prototype 
 
 Pour le traitement vocal local, utiliser Python 3.12 avec venv et pip. La commande `npm run voice` installe Whisper et ses poids dans .voix. Elle nécessite Internet à l’installation. Elle peut être omise pour utiliser le moteur du navigateur, sous réserve d’accès aux fichiers du modèle. La recette automatisée du MP3 exige le moteur local.
 
-Depuis le relevé, enregistrer ou importer un mémo de deux minutes maximum, relire et corriger le texte avant de l’ajouter. Vérifier systématiquement les chiffres. Sur chaque ouvrage, choisir une photo du dossier ou importer un JPEG ou PNG. Vérifier le résultat dans le PDF avant de valider l’envoi simulé. Le devis reste téléchargeable dans le dossier. Voir [le guide](docs/guide-demonstration.md).
+Depuis le relevé, enregistrer ou importer un mémo de cinq minutes maximum, relire et corriger le texte avant de l’ajouter. Vérifier systématiquement les chiffres. Sur chaque ouvrage, choisir une photo du dossier ou importer un JPEG ou PNG. Vérifier le résultat dans le PDF avant de valider l’envoi simulé. Le devis reste téléchargeable dans le dossier. Voir [le guide](docs/guide-demonstration.md).
 
 ## Projet Supabase partagé
 
 Pour une première installation, consulter [la procédure](docs/deploiement.md). Le schéma dédié est `ateliers_michel`. Le script unique se génère avec `node supabase/installation.mjs > installation.sql` sous Node 24. Le mode de démonstration local reste indépendant.
+
+Voir la [matrice de recette des 36 tickets SIJM](docs/sijm-36.md) pour les limites de la démonstration et la mise à jour des droits.

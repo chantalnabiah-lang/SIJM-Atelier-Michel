@@ -12,7 +12,9 @@ import { money, get, defaults } from "@/modules/pricing";
 import table from "@/modules/pricing/parametres.json";
 import type { Desk, Action } from "./home";
 import { Button } from "@/components/ui/button";
-export function Analytics({ files }: { files: FileData[] }) {
+export function Analytics({ files: all }: { files: FileData[] }) {
+  const [owner, selectOwner] = useState("");
+  const files = all.filter((f) => !owner || f.owner === owner);
   const [period, choose] = useState(90);
   const [now] = useState(() => Date.now());
   const sent = files.filter(
@@ -110,6 +112,16 @@ export function Analytics({ files }: { files: FileData[] }) {
   };
   return (
     <>
+      <select
+        aria-label="Commercial"
+        value={owner}
+        onChange={(e) => selectOwner(e.target.value)}
+      >
+        <option value="">Tous les commerciaux</option>
+        {agents.map((a) => (
+          <option key={a}>{a}</option>
+        ))}
+      </select>
       <select
         aria-label="Période"
         value={period}

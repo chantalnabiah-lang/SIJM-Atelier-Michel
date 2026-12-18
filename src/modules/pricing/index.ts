@@ -105,6 +105,8 @@ export const form = z.object({
   scaffold: z.boolean().optional(),
   robot: z.boolean().optional(),
   fees: time.optional(),
+  vehicles: positive.max(20).optional(),
+  optionPrice: z.number().min(0).max(100000).optional(),
   tax: z.number(),
   old: z.boolean().optional(),
   pro: z.boolean().optional(),
@@ -154,6 +156,9 @@ export function dimension(l: Line, p = defaults) {
       : product.price,
   };
 }
+export function energyCost(goods: number, labor: number, p = defaults) {
+  return round(((goods + labor) * p.surcharge_energetique) / 100);
+}
 export function travel(
   minutes: number,
   km: number,
@@ -161,12 +166,14 @@ export function travel(
   days: number,
   heavy: boolean,
   p = defaults,
+  override?: number,
 ) {
   const excess = Math.max(0, minutes - p.franchise_trajet_min),
     trips = Math.ceil(days),
     vehicles =
+      override ??
       Math.ceil(crew / p.poseurs_par_vehicule) +
-      (heavy ? p.vehicule_materiel_lourd : 0);
+        (heavy ? p.vehicule_materiel_lourd : 0);
   const duration = round(
       (excess / 60) * 2 * p.taux_horaire * crew * trips * 100,
     ),
@@ -210,7 +217,14 @@ export function allocate(base: Record<string, number>, fees: number) {
 export function price(input: Form, p = defaults) {
   const f = form.parse(input),
     alerts: string[] = [],
-    rows: { name: string; amount: number; photo?: string; tax?: number }[] = [],
+    rows: {
+      quantity?: number;
+      detail?: string;
+      name: string;
+      amount: number;
+      photo?: string;
+      tax?: number;
+    }[] = [],
     base: Record<string, number> = {};
   let pose = 0,
     depose = 0,
@@ -248,8 +262,15 @@ export function price(input: Form, p = defaults) {
       ) / 100;
     pose += a;
     depose += b;
-    function add(name: string, amount: number, work = false, photo?: string) {
-      rows.push({ name, amount, tax, photo });
+    function add(
+      name: string,
+      amount: number,
+      work = false,
+      photo?: string,
+      quantity = l.qty,
+      detail?: string,
+    ) {
+      rows.push({ name, amount, tax, photo, quantity, detail });
       base[tax] = (base[tax] || 0) + amount;
       if (work) labor += amount;
       else goods += amount;
@@ -269,6 +290,10 @@ export function price(input: Form, p = defaults) {
       unit * l.qty,
       false,
       l.photo,
+      l.qty,
+      [c.ref, c.vendor, l.w + " × " + l.h + " mm", l.finish]
+        .filter(Boolean)
+        .join(" · "),
     );
     if (trim)
       add(
@@ -282,12 +307,18 @@ export function price(input: Form, p = defaults) {
       "Pose · " + a.toLocaleString("fr-FR") + " h",
       round(a * p.taux_horaire * 100),
       true,
+      undefined,
+      a,
+      c.name + " · " + c.ref + (maj ? " · majoration " + maj + " %" : ""),
     );
     if (b)
       add(
         "Dépose · " + b.toLocaleString("fr-FR") + " h",
         round(b * p.taux_horaire * 100),
         true,
+        undefined,
+        b,
+        c.name + " · " + c.ref + (access ? " · accès +" + access + " %" : ""),
       );
   }
   const hours = round((pose + depose) * 100) / 100;
@@ -301,6 +332,7 @@ export function price(input: Form, p = defaults) {
     days,
     !!(f.lift || f.crane || f.scaffold || f.robot),
     p,
+    f.vehicles,
   );
   if (t.blocked) alerts.push("Grand déplacement : chiffrage manuel");
   function fee(name: string, amount: number) {
@@ -317,7 +349,7 @@ export function price(input: Form, p = defaults) {
       100,
   );
   fee("Restauration", meals);
-  const energy = round(((goods + labor) * p.surcharge_energetique) / 100);
+  const energy = energyCost(goods, labor, p);
   fee("Surcharge énergétique - indexation carburant et énergie", energy);
   for (const [active, label, value] of [
     [f.crane, "Grue", p.location_grue],
@@ -329,6 +361,11 @@ export function price(input: Form, p = defaults) {
       if (!value) alerts.push(label + " : tarif manquant");
       else fee(label, round(value * 100));
     }
+  if (f.options?.trim()) {
+    if (f.optionPrice === undefined)
+      alerts.push("Renseigner le prix des options ou préciser 0 € si incluses");
+    else fee("Options · " + f.options, round(f.optionPrice * 100));
+  }
   if (f.fees) fee("Frais annexes", round(f.fees * 100));
   const taxes = allocate(base, fees),
     ht = goods + labor + fees,

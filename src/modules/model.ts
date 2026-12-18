@@ -24,10 +24,13 @@ export function numberOf(q: Quote) {
     date
       .toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris" })
       .replaceAll(":", "") +
+    (q.dossier ? "-D" + q.dossier : "") +
     (q.version > 1 ? "-v" + q.version : "")
   );
 }
 export type Quote = {
+  dossier?: number;
+  visit?: string;
   creationMs?: number;
   params: Params;
   origin?: number;
@@ -69,6 +72,14 @@ export type FileData = {
   owner: string;
   date: string;
   delegate?: string;
+  since?: string;
+  reports?: {
+    at: string;
+    result: string;
+    issue?: string;
+    note: string;
+    date?: string;
+  }[];
   until?: string;
   log: string[];
   quotes: Quote[];
@@ -93,11 +104,14 @@ export type State = {
   jobs: string[];
   alerts: string[];
 };
-export function allowed(f: FileData, user: string) {
+export function allowed(f: FileData, user: string, date = day()) {
   return (
     user === "Bruno" ||
     user === f.owner ||
-    (user === f.delegate && !!f.until && f.until >= day())
+    (user === f.delegate &&
+      !!f.until &&
+      f.until >= date &&
+      (!f.since || f.since <= date))
   );
 }
 export function seed(): State {
@@ -163,6 +177,7 @@ export function seed(): State {
                     {
                       input,
                       result: price(input),
+                      dossier: i + 1,
                       by: owner,
                       client: name,
                       at,
@@ -208,6 +223,8 @@ export function run(state: State, job: string, now = new Date()) {
     if (
       (job === "follow-ups" &&
         q &&
+        age < q.params.validite_devis_jours &&
+        (!f.callback || f.callback.date <= day(now)) &&
         q.params.relances_jours.includes(Math.floor(age)) &&
         ["Envoyé", "Relancé"].includes(f.status)) ||
       (job === "morning-brief" && f.date === day(now)) ||

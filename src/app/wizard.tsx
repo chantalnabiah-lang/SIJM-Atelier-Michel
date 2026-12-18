@@ -156,6 +156,18 @@ export default function Wizard({
                 en mm. Les commentaires restent à contrôler. Les photos du
                 dossier peuvent illustrer les ouvrages à l’étape suivante.
               </small>
+              <button
+                type="button"
+                disabled={busy || !note.trim()}
+                onClick={() => act("note", { id: f.id, text: note })}
+              >
+                Enregistrer la note
+              </button>
+              {f.draft && (
+                <button type="button" onClick={() => move(1)}>
+                  Reprendre les ouvrages enregistrés
+                </button>
+              )}
               <Media
                 id={f.id}
                 files={files}
@@ -503,6 +515,21 @@ export default function Wizard({
                   {t}
                 </label>
               ))}
+              <label>
+                Véhicules (vide pour calcul automatique)
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  placeholder={String(r?.vehicles ?? "")}
+                  value={input.vehicles ?? ""}
+                  onChange={(e) =>
+                    update({
+                      vehicles: e.target.value ? +e.target.value : undefined,
+                    })
+                  }
+                />
+              </label>
               {r && (
                 <p>
                   {r.days.toLocaleString("fr-FR")} j · {r.trips} A/R ·{" "}
@@ -520,12 +547,29 @@ export default function Wizard({
                 <input
                   maxLength={120}
                   value={input.options || ""}
-                  onChange={(e) => update({ options: e.target.value })}
+                  onChange={(e) =>
+                    update({ options: e.target.value, optionPrice: undefined })
+                  }
                 />
               </label>
-              <small>
-                Ajouter le coût éventuel aux frais annexes avant validation.
-              </small>
+              {input.options?.trim() && (
+                <label>
+                  Prix des options HT (€) · 0 si incluses
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={input.optionPrice ?? ""}
+                    onChange={(e) =>
+                      update({
+                        optionPrice: e.target.value
+                          ? +e.target.value
+                          : undefined,
+                      })
+                    }
+                  />
+                </label>
+              )}
             </section>
           )}
           {step === 4 && r && (

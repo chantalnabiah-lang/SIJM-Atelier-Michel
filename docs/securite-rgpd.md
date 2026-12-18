@@ -2,7 +2,7 @@
 
 En démonstration, utiliser des informations fictives. Les sessions signées durent huit heures avec cookie HttpOnly et SameSite strict, Secure sur HTTPS. Les profils ne se choisissent pas sans mot de passe. Les secrets serveur sont exclus de Git. Le contrôle CI recherche des noms de fichiers et signatures courantes, sans garantie exhaustive.
 
-Les dossiers sont lisibles par les trois profils. La modification exige une attribution, une délégation active ou Bruno. Le serveur applique cette règle avant d’écrire le document partagé. Les tables relationnelles non ouvertes sont fermées par défaut. La clé de service contourne RLS et doit rester sur le serveur. Les délégations du document ne sont pas synchronisées avec les tables de démonstration SQL.
+La consultation des dossiers, devis et médias ainsi que leur modification exigent une attribution, une délégation active ou Bruno. Le serveur applique cette règle avant d’écrire le document partagé. Les tables relationnelles non ouvertes sont fermées par défaut. La clé de service contourne RLS et doit rester sur le serveur. Les délégations du document ne sont pas synchronisées avec les tables de démonstration SQL.
 
 Les fichiers (20 par dossier, 4 Mo chacun) sont privés et téléchargés comme pièces jointes. Ils ne sont jamais envoyés à Gemini. Les notes textuelles sont filtrées localement. Seuls quantité, référence reconnue et cotes explicites peuvent quitter le serveur. Les journaux IA contiennent le nombre de lignes, la source, la durée et les jetons si fournis. Le coût et les jetons réels n’ont pas été mesurés. Pas de transmission d’e-mail client.
 

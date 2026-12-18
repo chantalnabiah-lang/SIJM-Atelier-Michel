@@ -91,7 +91,10 @@ const login = (id) => db.exec(`set role authenticated;set app.agent='${id}'`);
 const edit = async () =>
   (await rows("update clients set adresse='Démo' returning nom")).length;
 await login(a);
-assert.equal((await rows("select * from clients")).length, 2);
+assert.deepEqual(
+  (await rows("select nom from clients")).map((r) => r.nom),
+  ["Gaudin"],
+);
 assert.equal(await edit(), 1);
 await assert.rejects(
   rows("select * from workspace_state"),
@@ -107,6 +110,7 @@ await db.exec(
 );
 await login(a);
 assert.equal(await edit(), 1);
+assert.equal((await rows("select * from clients")).length, 1);
 await login(n);
 assert.equal(await edit(), 1);
 await login(b);

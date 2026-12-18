@@ -74,7 +74,7 @@ export async function groqAudio(bytes: Uint8Array, name: string) {
   return z
     .object({
       text: z.string().trim().min(1).max(2000),
-      duration: z.number().positive().max(120),
+      duration: z.number().positive().max(300),
     })
     .parse(result).text;
 }

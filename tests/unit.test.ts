@@ -247,3 +247,72 @@ it("Groq filtre le texte, conserve les quantités et anonymise le nom du fichier
     vi.unstubAllEnvs();
   }
 });
+
+import { energyCost } from "../src/modules/pricing";
+it("SIJM-08 : import contrôlé et relecture indépendante du devis", () => {
+  const connector = new SimulatedProDevis();
+  expect(connector.validateImport(catalog)).toEqual(catalog);
+  expect(() => connector.validateImport([catalog[0], catalog[0]])).toThrow(
+    /double/,
+  );
+  expect(() => connector.validateImport([{ ref: "A" }])).toThrow(/vendor/);
+  const files = seed().files;
+  const [file] = connector.searchClients(files, "Gaud");
+  const q = { ...files[5].quotes[0], dossier: file.id, client: file.name };
+  connector.saveQuote(file, q);
+  expect(() => connector.saveQuote(file, q)).toThrow();
+  q.client = "Modifié";
+  expect(connector.readQuote(file, 1)?.client).toBe("Gaudin");
+});
+it("SIJM-14 à 16 : cas de référence HT et correction des véhicules", () => {
+  expect(price({ ...f, access: false })).toMatchObject({
+    hours: 8.8,
+    labor: 46640,
+    days: 0.5,
+  });
+  expect(travel(60, 60, 3, 1.5, false)).toMatchObject({
+    vehicles: 2,
+    trips: 2,
+    cost: 23700,
+  });
+  expect(travel(60, 60, 3, 1.5, true).vehicles).toBe(3);
+  expect(travel(60, 60, 3, 1.5, true, defaults, 2).cost).toBe(23700);
+  expect(travel(91, 60, 3, 1.5, false).blocked).toBe(true);
+  expect(
+    price({
+      ...initial,
+      lines: [{ ref: "PVC-FEN-CONF-04", qty: 2, w: 1250, h: 1200 }],
+    }).rows[0].amount,
+  ).toBe(87000);
+});
+it("SIJM-19 : surcharge sur fournitures et travail, prix des options obligatoire", () => {
+  expect(energyCost(157378, 53900)).toBe(7395);
+  const input = { ...f, options: "Vitrage" };
+  expect(price(input).alerts.join(" ")).toMatch(/prix des options/);
+  expect(price({ ...input, optionPrice: 0 }).ht).toBe(d.ht);
+  expect(price({ ...input, optionPrice: 12.34 }).ht).toBe(d.ht + 1234);
+});
+import { allowed } from "../src/modules/model";
+it("SIJM-17 et 21 : bornes inclusives de l’habillage et de la révision", () => {
+  expect(dimension({ ...line, h: 1270 }).custom).toBe(false);
+  expect(dimension({ ...line, h: 1271 }).custom).toBe(true);
+  expect(price({ ...f, center: true, extra: 5 }).alerts).toEqual([]);
+  expect(revision(320000, 16000, 15000)).toBe("Absorbé");
+  expect(revision(320000, 16001, 15000)).toBe("Révisé");
+  expect(revision(320000, 16000, 15001)).toBe("Révisé");
+});
+it("SIJM-25 et 27 : délégation bornée et expiration à J+30", () => {
+  const state = seed();
+  const file = state.files[5];
+  file.delegate = "Anaïs";
+  file.since = "2026-12-11";
+  file.until = "2026-12-15";
+  expect(allowed(file, "Anaïs", "2026-12-10")).toBe(false);
+  expect(allowed(file, "Anaïs", "2026-12-11")).toBe(true);
+  expect(allowed(file, "Anaïs", "2026-12-16")).toBe(false);
+  file.quotes[0].at = Date.parse("2026-12-11T12:00Z");
+  run(state, "expire-quotes", new Date("2027-01-09T12:00Z"));
+  expect(file.status).toBe("Envoyé");
+  run(state, "expire-quotes", new Date("2027-01-10T12:00Z"));
+  expect(file.status).toBe("Expiré");
+});

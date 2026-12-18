@@ -33,6 +33,7 @@ async function media(req: NextRequest) {
     params = req.nextUrl.searchParams,
     f = state.files.find((f) => f.id === Number(params.get("id")));
   if (!f) return new Response(null, { status: 404 });
+  if (!allowed(f, user)) return new Response(null, { status: 403 });
   const bucket = cloud()?.storage.from(mediaBucket);
   const files = (f.media ??= []);
   const key = params.get("key");
@@ -40,7 +41,11 @@ async function media(req: NextRequest) {
     if (!key || !files.includes(key))
       return new Response(null, { status: 404 });
     const content = await readMedia(f.id, key);
-    if (content && params.get("preview") === "1" && key.startsWith("photo-")) {
+    if (
+      content &&
+      params.get("preview") === "1" &&
+      /^(photo|croquis)-/.test(key)
+    ) {
       try {
         return new Response(new Uint8Array(await thumbnail(content)), {
           headers: {
@@ -53,6 +58,20 @@ async function media(req: NextRequest) {
       }
     }
     if (!content) return new Response(null, { status: 404 });
+    if (params.get("listen") === "1" && key.startsWith("memo-")) {
+      const mime = Object.entries(kinds).find(([, ext]) =>
+        key.endsWith("." + ext),
+      )?.[0];
+      if (!mime?.startsWith("audio/"))
+        return new Response(null, { status: 415 });
+      return new Response(content, {
+        headers: {
+          "Content-Type": mime,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private,no-store",
+        },
+      });
+    }
     return new Response(content, {
       headers: {
         "Cache-Control": "private, no-store",

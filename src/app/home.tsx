@@ -78,17 +78,14 @@ const icons = [
 function Brand() {
   return (
     <div className="brand">
-      <svg
-        viewBox="0 0 44 44"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-      >
-        <path d="M4 40V20a18 18 0 0 1 36 0v20H4ZM10 40V20a12 12 0 0 1 24 0v20M22 8v32M10 21h24" />
-      </svg>
-      <div>
-        <span>LES ATELIERS</span>MICHEL
-      </div>
+      <Image
+        src="/michel.png"
+        width={164}
+        height={65}
+        alt="Les Ateliers Michel"
+        unoptimized
+        priority
+      />
     </div>
   );
 }
@@ -109,6 +106,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
     [tab, route] = useState(0),
     [selected, select] = useState(0),
     [wizard, edit] = useState(0),
+    [owner, chooseOwner] = useState(""),
     [search, find] = useState(""),
     [board, toggle] = useState(false),
     [busy, wait] = useState(false);
@@ -125,6 +123,7 @@ export default function Home({ demo = false }: { demo?: boolean }) {
     select(0);
     edit(0);
     find("");
+    chooseOwner("");
     err("");
     window.scrollTo(0, 0);
   }
@@ -203,7 +202,14 @@ export default function Home({ demo = false }: { demo?: boolean }) {
     w = files.find((f) => f.id === wizard);
   const visible = (
     tab === 0 ? today : tab === 3 ? follow : tab === 4 ? pending : files
-  ).filter((f) => f.name.toLowerCase().includes(search.toLowerCase()));
+  ).filter(
+    (f) =>
+      (!owner || f.owner === owner) &&
+      [f.name, f.contact, f.phone, f.address]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+  );
   function menu(i: number) {
     const Icon = icons[i];
     return (
@@ -367,6 +373,18 @@ export default function Home({ demo = false }: { demo?: boolean }) {
                         </button>
                       ) : null}
                     </div>
+                    {admin && tab !== 0 && (
+                      <select
+                        aria-label="Responsable du dossier"
+                        value={owner}
+                        onChange={(e) => chooseOwner(e.target.value)}
+                      >
+                        <option value="">Tous les responsables</option>
+                        {agents.map((a) => (
+                          <option key={a}>{a}</option>
+                        ))}
+                      </select>
+                    )}
                     {tab !== 0 && (
                       <input
                         placeholder="Rechercher un dossier"
@@ -623,6 +641,7 @@ function Drawer({
           : f.draft
         : undefined;
   const [prices, record] = useState<Record<number, number>>({});
+  const [joint, setJoint] = useState(true);
   const [call, show] = useState(false);
   return (
     <div className="backdrop" onClick={close}>
@@ -700,7 +719,13 @@ function Drawer({
             <a href={"tel:" + f.phone}>
               {f.phone} · {f.calls ?? 0} appel(s)
             </a>
-            <B variant="outline" onClick={() => show(!call)}>
+            <B
+              variant="outline"
+              onClick={() => {
+                setJoint(true);
+                show(!call);
+              }}
+            >
               <Phone />
               Noter un appel
             </B>
@@ -711,7 +736,7 @@ function Drawer({
                   e.preventDefault();
                   if (
                     await act("call", {
-                      date: new FormData(e.currentTarget).get("date"),
+                      ...Object.fromEntries(new FormData(e.currentTarget)),
                       text: Array.from(
                         new FormData(e.currentTarget).values(),
                       ).join(" · "),
@@ -721,17 +746,22 @@ function Drawer({
                 }}
               >
                 <h2>Appel · {f.name}</h2>
-                <select name="result">
+                <select
+                  name="result"
+                  onChange={(e) => setJoint(e.target.value === "Joint")}
+                >
                   <option>Joint</option>
                   <option>Pas joint</option>
                   <option>Messagerie</option>
                 </select>
-                <select name="issue">
-                  <option>Intéressé</option>
-                  <option>Réfléchit</option>
-                  <option>Veut une modification</option>
-                  <option>Refuse</option>
-                </select>
+                {joint && (
+                  <select name="issue">
+                    <option>Intéressé</option>
+                    <option>Réfléchit</option>
+                    <option>Veut une modification</option>
+                    <option>Refuse</option>
+                  </select>
+                )}
                 <textarea
                   name="note"
                   placeholder="Note ou motif"
@@ -835,7 +865,7 @@ function Drawer({
                   </B>
                 )
               ))}
-            {user === "Bruno" && (
+            {(user === "Bruno" || user === f.owner) && (
               <form
                 className="panel stack"
                 onSubmit={(e) => {
@@ -846,14 +876,23 @@ function Drawer({
                   act(data.until ? "delegate" : "transfer", data);
                 }}
               >
-                <h3>Transférer ou déléguer</h3>
+                <h3>
+                  {user === "Bruno"
+                    ? "Transférer ou déléguer"
+                    : "Déléguer pendant une absence"}
+                </h3>
+                <label>
+                  Début de délégation
+                  <input name="since" type="date" defaultValue={day()} />
+                </label>
                 <select name="agent">
                   <option>Anaïs</option>
                   <option>Nicolas</option>
                 </select>
                 <label>
-                  Fin de délégation · vide pour transférer
-                  <input name="until" type="date" />
+                  Fin de délégation{" "}
+                  {user === "Bruno" ? "· vide pour transférer" : ""}
+                  <input required={user !== "Bruno"} name="until" type="date" />
                 </label>
                 <B>Appliquer</B>
               </form>

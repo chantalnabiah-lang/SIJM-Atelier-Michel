@@ -1,8 +1,9 @@
+import { SimulatedProDevis } from "@/modules/prodevis";
 import { OpenRouteService } from "@/modules/routing";
 import { vendors, families } from "@/modules/model";
 import { approval, authenticPrices } from "@/modules/approval";
 import { NextRequest, NextResponse } from "next/server";
-import { agents, allowed, seed, day, current } from "@/modules/model";
+import { events, agents, allowed, seed, day, current } from "@/modules/model";
 import { open, sign, equal, authenticate } from "@/modules/store";
 import { analyze } from "@/modules/ai";
 import { form, price, revision, defaults } from "@/modules/pricing";
@@ -52,14 +53,28 @@ export async function POST(req: NextRequest) {
     const view = () =>
       NextResponse.json({
         user,
-        files: state.files,
-        absences: state.absences ?? [],
+        files: state.files.filter((f) => allowed(f, user)),
+        absences: (state.absences ?? []).filter(
+          (a) => admin || a.agent === user,
+        ),
         priorities: state.priorities ?? {},
         params: current(state.history),
         history: admin ? state.history : [],
         alerts: admin ? state.alerts : [],
       });
     if (b.action === "read") return view();
+    const conflict = (
+      owner: string,
+      date: string,
+      hour: string,
+      except?: number,
+    ) =>
+      state.files.some(
+        (f) =>
+          f.id !== except &&
+          f.owner === owner &&
+          events(f).some((a) => a.date === date && a.time === hour),
+      );
     const absent = (owner: string, date: string) =>
       state.absences?.some(
         (a) => a.agent === owner && date >= a.start && date <= a.end,
@@ -132,6 +147,21 @@ export async function POST(req: NextRequest) {
       const owner = admin ? z.enum(["Anaïs", "Nicolas"]).parse(b.owner) : user;
       if (absent(owner, z.iso.date().parse(b.date)))
         return fail("Commercial absent à cette date");
+      if (
+        state.files.some(
+          (f) =>
+            f.contact.toLowerCase() ===
+              z.email().parse(b.contact).toLowerCase() ||
+            f.phone.replace(/\D/g, "") ===
+              short.parse(b.phone).replace(/\D/g, ""),
+        )
+      )
+        return fail(
+          "Contact déjà enregistré. Rechercher son dossier ou contacter Bruno.",
+          409,
+        );
+      if (conflict(owner, b.date, b.time ?? "09:00"))
+        return fail("Créneau occupé. Choisissez une autre heure.", 409);
       state.files.unshift({
         id: Math.max(...state.files.map((f) => f.id)) + 1,
         name: short.parse(b.name),
@@ -157,6 +187,7 @@ export async function POST(req: NextRequest) {
           f.delegate &&
           f.until &&
           f.until >= date &&
+          (!f.since || f.since <= date) &&
           !absent(f.delegate, date)
         );
       switch (b.action) {
@@ -189,23 +220,60 @@ export async function POST(req: NextRequest) {
             await analyze(z.string().max(2000).parse(b.notes)),
           );
         case "delegate":
-          if (!admin || !agents.slice(0, 2).includes(b.agent))
-            return fail("Administration requise", 403);
+          if (
+            (!admin && user !== f.owner) ||
+            b.agent === f.owner ||
+            !agents.slice(0, 2).includes(b.agent)
+          )
+            return fail("Délégation impossible", 403);
+          f.since = z.iso.date().parse(b.since || day());
+          if (b.until < f.since) return fail("Dates de délégation invalides");
           f.delegate = b.agent;
           f.until = z.iso.date().parse(b.until);
-          event = "Délégation à " + b.agent + " au " + f.until;
+          event =
+            "Délégation à " + b.agent + " du " + f.since + " au " + f.until;
           break;
         case "transfer":
           if (!admin || !agents.slice(0, 2).includes(b.agent))
             return fail("Accès refusé", 403);
           f.owner = b.agent;
           delete f.delegate;
+          delete f.since;
+          delete f.until;
           event = "Transfert à " + b.agent;
           break;
         case "call":
           if (b.date && unavailable(z.iso.date().parse(b.date)))
             return fail("Commercial absent à cette date");
-          event = "Appel · " + short.parse(b.text);
+          if (b.result) {
+            const result = z
+              .enum(["Joint", "Pas joint", "Messagerie"])
+              .parse(b.result);
+            const issue =
+              result === "Joint"
+                ? z
+                    .enum([
+                      "Intéressé",
+                      "Réfléchit",
+                      "Veut une modification",
+                      "Refuse",
+                    ])
+                    .parse(b.issue)
+                : undefined;
+            const note = short.parse(b.note);
+            const date = b.date ? z.iso.date().parse(b.date) : undefined;
+            if (date && date < day()) return fail("Rappel dans le passé");
+            (f.reports ??= []).unshift({
+              at: day(),
+              result,
+              issue,
+              note,
+              date,
+            });
+            event = ["Appel", result, issue, note, date]
+              .filter(Boolean)
+              .join(" · ");
+          } else event = "Appel · " + short.parse(b.text);
           f.calls = (f.calls || 0) + 1;
           f.lastCall = day();
           if (b.date)
@@ -221,6 +289,8 @@ export async function POST(req: NextRequest) {
             const date = z.iso.date().parse(b.date),
               hour = time.parse(b.time),
               kind = z.enum(["Visite", "Rappel", "Pose"]).parse(b.kind);
+            if (conflict(f.owner, date, hour, f.id))
+              return fail("Créneau occupé. Choisissez une autre heure.", 409);
             if (unavailable(date))
               return fail(
                 "Commercial absent. Déléguez ou choisissez une autre date.",
@@ -281,6 +351,8 @@ export async function POST(req: NextRequest) {
             params,
             by: user,
             at: b.at,
+            dossier: f.id,
+            visit: f.date,
             origin: f.quotes[0]?.at,
             version: f.quotes.length + 1,
             client: f.name,
@@ -288,7 +360,7 @@ export async function POST(req: NextRequest) {
             contact: f.contact,
             phone: f.phone,
           };
-          f.quotes.push(q);
+          new SimulatedProDevis().saveQuote(f, q);
           delete f.draft;
           f.status = "Envoyé";
           delete f.callback;

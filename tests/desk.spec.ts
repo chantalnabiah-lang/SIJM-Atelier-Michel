@@ -36,15 +36,23 @@ for (const width of [1440, 375])
     await send.click();
     await expect(page.getByText("Envoi simulé enregistré")).toBeVisible();
     const pdf = await page.request.get("/api/pdf?id=1&v=1");
-    const text = execFileSync("pdftotext", ["-", "-"], {
+    const text = execFileSync("pdftotext", ["-layout", "-", "-"], {
       input: await pdf.body(),
       encoding: "utf8",
     });
+    const state = await (await post(page.request, "read")).json();
+    const archived = state.files.find((f: { id: number }) => f.id === 1)
+      .quotes[0];
+    const { money } = await import("../src/modules/pricing");
+    expect(text.replace(/\s/g, "")).toContain(
+      "TotalTTC" + money(archived.result.total).replace(/\s/g, ""),
+    );
     expect(text).toContain("Bon pour accord");
     expect(text).toContain("Formulaire de rétractation");
     expect(text).not.toMatch(/remise|accord fournisseur/i);
-    expect(text).toContain("1 sur 2");
-    expect(text).toContain("2 sur 2");
+    expect(text).toContain("1 sur 3");
+    expect(text).toContain("2 sur 3");
+    expect(text).toContain("3 sur 3");
     const match = text.match(/DEV-(\d{4})-(\d{2})(\d{2})-/);
     expect(match).toBeTruthy();
     expect(text).toContain(match![3] + "/" + match![2] + "/" + match![1]);
@@ -66,6 +74,12 @@ test("accès et délégation", async ({ request: r }) => {
   const call = () => post(r, "call", { id: 2, text: "Rappel" });
   expect((await call()).status()).toBe(403);
   await login("Nicolas");
+  expect((await r.get("/api/pdf?id=1&v=1")).status()).toBe(403);
+  expect(
+    (await (await post(r, "read")).json()).files.map(
+      (f: { id: number }) => f.id,
+    ),
+  ).not.toContain(1);
   expect((await call()).status()).toBe(200);
   await login("Bruno");
   expect(
@@ -277,7 +291,9 @@ test("illustration privée conservée sur la ligne et dans le PDF envoyé", asyn
     ).status(),
   ).toBe(409);
   const data = { id: 3, at: Date.now(), input: quote.input, version: 1 };
-  const other = (await (await post(r, "read")).json()).files[2];
+  const other = (await (await post(r, "read")).json()).files.find(
+    (file: { id: number }) => file.id === 3,
+  );
   data.version = other.quotes.length;
   expect(
     (await r.post("/api/pdf", { headers: { "x-michel": "1" }, data })).status(),

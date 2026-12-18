@@ -190,7 +190,7 @@ export function Media({
       r.ondataavailable = (e) => chunks.push(e.data);
       const timer = setTimeout(() => {
         if (r.state === "recording") r.stop();
-      }, 119000);
+      }, 300000);
       r.onstop = () => {
         clearTimeout(timer);
         record(false);
@@ -213,7 +213,7 @@ export function Media({
       <h2>Mémo vocal</h2>
       {source && text && <small>{source}</small>}
       <small>
-        Français · 2 min et 4 Mo maximum. Transcription locale par défaut. Pour
+        Français · 5 min et 4 Mo maximum. Transcription locale par défaut. Pour
         demander Groq, ouvrez les pièces jointes après avoir ajouté ou écarté le
         texte. Données fictives uniquement.
       </small>
@@ -302,7 +302,17 @@ export function Media({
           </label>
         ))}
         {files.map((key, i) => (
-          <div className="spread" key={key}>
+          <div className="stack" key={key}>
+            {key.startsWith("memo-") ? (
+              <audio
+                controls
+                preload="none"
+                style={{ width: "100%" }}
+                src={base(id) + "&listen=1&key=" + key}
+              />
+            ) : (
+              <Picture id={id} name={key} />
+            )}
             <a href={base(id) + "&key=" + key}>
               Télécharger {key.split("-")[0]} {i + 1}
             </a>

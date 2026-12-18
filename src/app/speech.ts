@@ -15,8 +15,8 @@ export async function browserTranscript(path: string) {
   const ctx = new AudioContext({ sampleRate: 16000 });
   try {
     const audio = await ctx.decodeAudioData(await response.arrayBuffer());
-    if (audio.duration > 120)
-      throw Error("Limitez chaque mémo à deux minutes.");
+    if (audio.duration > 300)
+      throw Error("Limitez chaque mémo à cinq minutes.");
     model ??= recognizer();
     const engine = await model.catch(() => {
       model = undefined;

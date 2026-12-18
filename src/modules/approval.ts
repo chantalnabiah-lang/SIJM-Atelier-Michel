@@ -15,6 +15,7 @@ export function approval(
       f.contact,
       f.address,
       f.phone,
+      f.date,
       f.quotes.length,
       agent,
       at,

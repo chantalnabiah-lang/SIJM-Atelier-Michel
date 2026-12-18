@@ -46,7 +46,7 @@ export async function transcribe(bytes: Uint8Array) {
       );
       child.on("close", (code) => {
         if (code === 3)
-          return resolve(fail("Limitez chaque mémo à deux minutes."));
+          return resolve(fail("Limitez chaque mémo à cinq minutes."));
         if (code !== 0)
           return resolve(
             fail(
