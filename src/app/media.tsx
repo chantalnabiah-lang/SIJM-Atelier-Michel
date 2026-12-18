@@ -120,14 +120,23 @@ export function Media({
     },
     [],
   );
-  async function convert(key: string) {
+  const [source, showSource] = useState("");
+  async function convert(key: string, remote = false) {
+    if (
+      remote &&
+      !confirm(
+        "Transmettre cet enregistrement à Groq pour transcription ? Utilisez uniquement un mémo fictif sans données personnelles, avec l’accord de la personne enregistrée.",
+      )
+    )
+      return;
+    showSource("");
     wait("Transcription en français…");
     fail("");
     try {
       const path = base(id) + "&key=" + key;
       const r = await fetch(path + "&action=transcribe", {
         method: "POST",
-        headers: { "x-michel": "1" },
+        headers: { "x-michel": "1", "x-groq-consent": remote ? "1" : "0" },
       });
       if (r.status === 503) {
         wait(
@@ -135,10 +144,19 @@ export function Media({
         );
         const { browserTranscript } = await import("./speech");
         write(await browserTranscript(path));
+        showSource(
+          remote
+            ? "Groq indisponible · Whisper navigateur"
+            : "Whisper navigateur",
+        );
       } else {
         const data = await r.json();
         if (!r.ok) throw Error(data.error || "Transcription indisponible");
         write(data.text);
+        showSource(
+          data.source ||
+            (remote ? "Groq indisponible · Whisper local" : "Whisper local"),
+        );
       }
     } catch (e) {
       fail((e as Error).message);
@@ -193,10 +211,11 @@ export function Media({
   return (
     <section className="stack">
       <h2>Mémo vocal</h2>
+      {source && text && <small>{source}</small>}
       <small>
-        Français · 2 min et 4 Mo maximum. La voix reste sur le serveur local ou
-        dans le navigateur pour la transcription. N’utilisez que des données
-        fictives.
+        Français · 2 min et 4 Mo maximum. Transcription locale par défaut. Pour
+        demander Groq, ouvrez les pièces jointes après avoir ajouté ou écarté le
+        texte. Données fictives uniquement.
       </small>
       <Button
         variant="outline"
@@ -288,9 +307,22 @@ export function Media({
               Télécharger {key.split("-")[0]} {i + 1}
             </a>
             {key.startsWith("memo-") && (
-              <button disabled={locked || !!text} onClick={() => convert(key)}>
-                Transcrire
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={locked || !!text}
+                  onClick={() => convert(key)}
+                >
+                  Transcrire
+                </button>
+                <button
+                  type="button"
+                  disabled={locked || !!text}
+                  onClick={() => convert(key, true)}
+                >
+                  Essayer Groq
+                </button>
+              </>
             )}
             <button
               disabled={locked}

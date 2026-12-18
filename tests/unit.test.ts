@@ -217,3 +217,33 @@ it("Comparer les fournisseurs", () => {
     new Set([catalog[0].vendor, ...choices.map((v) => v.product.vendor)]).size,
   ).toBeGreaterThan(1);
 });
+import { groqAudio } from "../src/modules/groq";
+it("Groq filtre le texte, conserve les quantités et anonymise le nom du fichier", async () => {
+  const request = vi.fn(async (url: string, options: RequestInit) => {
+    if (url.endsWith("transcriptions"))
+      return Response.json({ duration: 2, text: "Essai" });
+    const lines = JSON.parse(
+      JSON.parse(String(options.body)).messages[1].content,
+    );
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify({ lines }) } }],
+    });
+  });
+  vi.stubGlobal("fetch", request);
+  vi.stubEnv("GROQ_API_KEY", "test");
+  try {
+    expect((await analyze("Dupont 0600000000\n" + notes[4])).source).toBe(
+      "Groq",
+    );
+    expect(request.mock.calls[0][1].body).not.toMatch(/Dupont|0600000000/);
+    expect(await groqAudio(new Uint8Array([0]), "Dupont.mp3")).toBe("Essai");
+    expect(
+      ((request.mock.calls[1][1].body as FormData).get("file") as File).name,
+    ).toBe("memo.mp3");
+    request.mockResolvedValueOnce(new Response(null, { status: 429 }));
+    expect((await analyze(notes[4])).source).toContain("Démo");
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
